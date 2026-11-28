@@ -9,7 +9,7 @@ import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { UsuariosService } from '../../../core/service/usuarios.service';
-import { concatMap, Observable } from 'rxjs';
+import { concatMap, Observable, take } from 'rxjs';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -103,6 +103,9 @@ export class ComentariosComponent {
   devolverUsuario(): Observable<Usuario> {
     const id$ = this.idUser.id$;
     return id$.pipe(
+      // Toma el id actual y corta. La sesión no termina nunca: sin esto, la suscripción
+      // seguía viva y cada cambio de sesión (editar el perfil, cerrar sesión) publicaba otra vez.
+      take(1),
       concatMap(id => {
         return this.userService.getUsuarioById(id);
       })
