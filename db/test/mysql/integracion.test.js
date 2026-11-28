@@ -1,7 +1,8 @@
 // ============================================================
 // Tests de integración con un MySQL de verdad: el mismo servidor, pero con su SQL ejecutado por MySQL.
 // Prueban lo que la base en memoria solo imita: la sintaxis real de cada consulta, los índices únicos,
-// las claves foráneas, la colación, los emojis, la concurrencia real y el script db/hacer-admin.js.
+// las claves foráneas, la colación, los emojis, la concurrencia real, el LIKE de las búsquedas, los contadores
+// de intentos (INSERT ... ON DUPLICATE KEY UPDATE) y el script db/hacer-admin.js.
 //
 // No corren en el CI, porque la estructura de la base no está en el repositorio. Se corren a mano con
 // "npm run test:backend:mysql" y estas variables de entorno:
@@ -57,7 +58,7 @@ if (!config.database || !estructura) {
     await asegurarEsquema(pool);
     await db.query("INSERT INTO paises (id, nombre, codigo, visible, ciudades) VALUES ('ar', 'Argentina', 'AR', 1, ?), ('es', 'España', 'ES', 1, ?)",
       [JSON.stringify(ciudades), JSON.stringify([{ nombre: 'Córdoba', atracciones: [] }])]);
-    internas.intentosFallidos.clear();
+    internas.partidas.clear();
   }
 
   /** Nombra admin a una cuenta con el script de verdad, como se hace en producción. */
@@ -84,15 +85,37 @@ if (!config.database || !estructura) {
 
   describe('esquema de la base', () => {
     test('db/esquema.js agrega lo que falta y se puede correr muchas veces sin romper nada', async () => {
-      await db.query('DROP TABLE reportes');
-      await db.query('DROP TABLE admin_registro');
+      for (const tabla of ['reportes', 'admin_registro', 'limites', 'mensajes_contacto']) await db.query(`DROP TABLE ${tabla}`);
       await db.query('ALTER TABLE usuarios DROP COLUMN rol');
       await asegurarEsquema(pool);
       await asegurarEsquema(pool);
       const columnas = await consultar("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios'");
       assert.ok(columnas.some(f => f.c === 'rol'));
       const tablas = (await consultar('SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')).map(f => f.t);
-      assert.ok(tablas.includes('admin_registro') && tablas.includes('reportes'));
+      for (const tabla of ['admin_registro', 'reportes', 'limites', 'mensajes_contacto']) assert.ok(tablas.includes(tabla), tabla);
+    });
+
+    test('el registro de una base vieja pasa a guardar microsegundos sin perder lo que tenía', async () => {
+      await db.query('DROP TABLE admin_registro');
+      await db.query(`CREATE TABLE admin_registro (id CHAR(36) NOT NULL PRIMARY KEY, usuario_id VARCHAR(64) NOT NULL, usuario VARCHAR(40) NOT NULL,
+        accion VARCHAR(40) NOT NULL, objetivo VARCHAR(255) NOT NULL, detalle JSON NULL, fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_admin_registro_fecha (fecha)) CHARACTER SET utf8mb4`);
+      await db.query("INSERT INTO admin_registro (id, usuario_id, usuario, accion, objetivo, fecha) VALUES ('r1', 'u1', 'admin', 'editar_pais', 'Argentina', '2026-11-20 10:00:00')");
+      const precision = async () => Number((await consultar(
+        "SELECT DATETIME_PRECISION AS p FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admin_registro' AND COLUMN_NAME = 'fecha'"))[0].p);
+      assert.equal(await precision(), 0);
+      await asegurarEsquema(pool);
+      assert.equal(await precision(), 6);
+      const [fila] = await consultar("SELECT accion, objetivo, DATE_FORMAT(fecha, '%Y-%m-%d %H:%i:%s') AS fecha FROM admin_registro");
+      assert.deepEqual({ ...fila }, { accion: 'editar_pais', objetivo: 'Argentina', fecha: '2026-11-20 10:00:00' });
+    });
+
+    test('los contadores de intentos se borran con la cuenta (cascada)', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'mala' } });
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM limites WHERE cuenta_id = ?', [ana.id]))[0].n), 2);
+      await db.query('DELETE FROM usuarios WHERE id = ?', [ana.id]);
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM limites'))[0].n), 0);
     });
 
     test('la tabla de reportes tiene un reporte por persona y comentario, y se borra en cascada', async () => {
@@ -232,9 +255,9 @@ if (!config.database || !estructura) {
       assert.equal(estadisticas.registrosPorMes.at(-1).cantidad, 3, 'las tres cuentas se crearon este mes');
       assert.equal(estadisticas.comentariosPorMes.at(-1).cantidad, 1);
 
-      // La fecha del registro guarda segundos enteros: dos acciones del mismo segundo pueden venir en cualquier orden.
+      // La fecha del registro guarda microsegundos: aunque las dos acciones sean del mismo segundo, salen en orden.
       const registro = (await pedir('GET', '/admin/registro', { token })).cuerpo.map(a => a.accion);
-      assert.deepEqual(registro.sort(), ['borrar_comentario', 'descartar_reportes']);
+      assert.deepEqual(registro, ['borrar_comentario', 'descartar_reportes']);
     });
 
     test('la edición bilingüe y agregar una ciudad se guardan en las columnas JSON y se leen igual', async () => {
@@ -248,7 +271,61 @@ if (!config.database || !estructura) {
       assert.deepEqual(publico.ciudades.map(c => c.nombre), ['Córdoba', 'Rosario', 'Mendoza']);
       assert.equal(publico.ciudades[2].en.actividades, 'Wineries.');
       assert.deepEqual(publico.visa, { necesaria: false, descripcion: 'No hace falta.' });
-      assert.ok((await pedir('GET', '/admin/registro', { token })).cuerpo.some(a => a.accion === 'agregar_ciudad' && a.objetivo === 'Mendoza (Argentina)'));
+      const registro = (await pedir('GET', '/admin/registro', { token })).cuerpo;
+      assert.deepEqual(registro.map(a => [a.accion, a.objetivo]), [['agregar_ciudad', 'Mendoza (Argentina)'], ['editar_pais', 'Argentina']],
+        'las dos acciones del mismo guardado salen en el orden en que pasaron');
+    });
+
+    test('no deja quitar una ciudad y acepta una atracción sin coordenadas', async () => {
+      const token = tokenDe(admin);
+      assert.equal((await pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [ciudades[0]] } })).status, 400);
+      const sinCoordenadas = { nombre: 'Cabildo', ubicacion: { direccion: 'Centro', latitud: null, longitud: null } };
+      const r = await pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [{ ...ciudades[0], atracciones: [sinCoordenadas] }, ciudades[1]] } });
+      assert.equal(r.status, 200);
+      assert.deepEqual(r.cuerpo.ciudades[0].atracciones[0].ubicacion, { direccion: 'Centro', latitud: null, longitud: null });
+    });
+
+    test('las búsquedas del panel usan el LIKE real: sin mayúsculas ni acentos, y con % como texto', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const token = tokenDe(admin);
+      for (const mensaje of ['Pasta riquísima', 'Descuento del 50% en museos', 'Sin descuento']) {
+        await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje, ciudad: 'Córdoba', paisId: 'ar' } });
+      }
+      const buscar = async (q) => (await pedir('GET', `/admin/comentarios?q=${encodeURIComponent(q)}`, { token })).cuerpo.map(c => c.mensaje);
+      assert.deepEqual(await buscar('RIQUISIMA'), ['Pasta riquísima']);
+      assert.deepEqual(await buscar('50%'), ['Descuento del 50% en museos']);
+      assert.deepEqual(await buscar('%'), ['Descuento del 50% en museos'], 'un % solo encuentra los que tienen un %');
+      assert.deepEqual(await buscar('_'), []);
+      assert.equal((await buscar('cordoba')).length, 3, 'por la ciudad');
+      assert.equal((await buscar('argent')).length, 3, 'por el país');
+      // Los tres se publicaron en el mismo segundo (la tabla de comentarios guarda segundos enteros), así que
+      // el orden entre ellos lo decide el id. Lo que importa es que las páginas no repitan ni salteen ninguno.
+      const primera = (await pedir('GET', '/admin/comentarios?limite=2&desde=0', { token })).cuerpo;
+      const segunda = (await pedir('GET', '/admin/comentarios?limite=2&desde=2', { token })).cuerpo;
+      assert.deepEqual([primera.length, segunda.length], [2, 1]);
+      assert.equal(new Set([...primera, ...segunda].map(c => c.id)).size, 3);
+    });
+
+    test('las cuentas frenadas salen primero y el desbloqueo borra todos sus contadores', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      for (let i = 0; i < internas.MAX_FALLOS; i++) {
+        await pedir('POST', '/login', { cuerpo: { usuario: 'admin', password: 'mala' }, encabezados: { 'X-Forwarded-For': '203.0.113.5' } });
+      }
+      const lista = (await pedir('GET', '/admin/usuarios', { token: tokenDe(admin) })).cuerpo;
+      assert.deepEqual(lista.map(u => u.username), ['admin', 'anabel'], 'admin es la más vieja, pero está frenada');
+      assert.ok(lista[0].bloqueoSegundos > 0);
+      assert.deepEqual((await pedir('GET', '/admin/usuarios?q=ANA', { token: tokenDe(admin) })).cuerpo.map(u => u.id), [ana.id]);
+      await pedir('DELETE', `/admin/usuarios/${admin.id}/bloqueo`, { token: tokenDe(admin) });
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM limites WHERE cuenta_id = ?', [admin.id]))[0].n), 0);
+    });
+
+    test('los mensajes de contacto se guardan, se listan y se borran', async () => {
+      const token = tokenDe(admin);
+      assert.equal((await pedir('POST', '/contacto', { cuerpo: { nombre: 'Lucía 😀', email: 'lucia@mail.com', mensaje: 'Me encantó la app, gracias.' } })).status, 201);
+      const [mensaje] = (await pedir('GET', '/admin/mensajes', { token })).cuerpo;
+      assert.deepEqual([mensaje.nombre, mensaje.email, mensaje.mensaje], ['Lucía 😀', 'lucia@mail.com', 'Me encantó la app, gracias.']);
+      assert.equal((await pedir('DELETE', `/admin/mensajes/${mensaje.id}`, { token })).status, 204);
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM mensajes_contacto'))[0].n), 0);
     });
 
     test('la lista de usuarios cuenta la actividad real y el desbloqueo devuelve el acceso', async () => {
@@ -260,6 +337,62 @@ if (!config.database || !estructura) {
       assert.ok(fila.bloqueoSegundos > 0);
       await pedir('DELETE', `/admin/usuarios/${ana.id}/bloqueo`, { token: tokenDe(admin) });
       assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-segura' } })).status, 200);
+    });
+  });
+
+  describe('límites de intentos con el SQL real', () => {
+    const entrarDesde = (ip, password) => pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password }, encabezados: { 'X-Forwarded-For': ip } });
+
+    test('quien se equivoca desde una IP se frena a sí mismo; el dueño entra desde la suya', async () => {
+      await registrar('anabel');
+      for (let i = 0; i < internas.MAX_FALLOS; i++) assert.equal((await entrarDesde('203.0.113.5', 'mala')).status, 401);
+      assert.equal((await entrarDesde('203.0.113.5', 'clave-segura')).status, 429);
+      assert.equal((await entrarDesde('198.51.100.7', 'clave-segura')).status, 200);
+    });
+
+    test('quince intentos a la vez desde una IP: nunca más de diez llegan a comparar la contraseña', async () => {
+      await registrar('anabel');
+      const estados = (await Promise.all(Array.from({ length: 15 }, () => entrarDesde('203.0.113.9', 'mala')))).map(r => r.status);
+      const comparados = estados.filter(s => s === 401).length;
+      assert.ok(comparados >= 1 && comparados <= internas.MAX_FALLOS, `${comparados} llegaron a comparar`);
+      assert.ok(estados.every(s => [401, 429].includes(s)), estados.join(','));
+      const [fila] = await consultar("SELECT cantidad FROM limites WHERE clave LIKE '%:ip:%'");
+      assert.equal(Number(fila.cantidad), 15, 'la base contó los quince, sin perder ninguno');
+    });
+
+    test('cuando el contador vence, vuelve a empezar de cero', async () => {
+      await registrar('anabel');
+      for (let i = 0; i < internas.MAX_FALLOS; i++) await entrarDesde('203.0.113.5', 'mala');
+      await db.query('UPDATE limites SET vence = ?', [new Date(Date.now() - 1000)]); // como si hubieran pasado 15 minutos
+      assert.equal((await entrarDesde('203.0.113.5', 'mala')).status, 401, 'vuelve a dejar probar');
+      const [fila] = await consultar("SELECT cantidad FROM limites WHERE clave LIKE '%:ip:%'");
+      assert.equal(Number(fila.cantidad), 1);
+    });
+
+    test(`el formulario de contacto acepta ${internas.MAX_MENSAJES} mensajes por hora desde una IP`, async () => {
+      const enviar = (ip) => pedir('POST', '/contacto', { cuerpo: { nombre: 'Lucía', email: 'lucia@mail.com', mensaje: 'Un mensaje de prueba.' }, encabezados: { 'X-Forwarded-For': ip } });
+      for (let i = 0; i < internas.MAX_MENSAJES; i++) assert.equal((await enviar('203.0.113.5')).status, 201);
+      assert.equal((await enviar('203.0.113.5')).status, 429);
+      assert.equal((await enviar('198.51.100.7')).status, 201);
+    });
+  });
+
+  describe('minijuego con el SQL real', () => {
+    test('una racha con sesión queda como récord, y una racha menor no lo baja (GREATEST)', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      await db.query("UPDATE paises SET bandera = CONCAT('https://banderas.ejemplo/', id, '.svg')");
+      await db.query("INSERT INTO paises (id, nombre, codigo, visible, bandera, ciudades) VALUES ('cl', 'Chile', 'CL', 1, 'https://banderas.ejemplo/cl.svg', '[]'), ('uy', 'Uruguay', 'UY', 1, 'https://banderas.ejemplo/uy.svg', '[]')");
+      const jugar = async (aciertos) => {
+        const { cuerpo: { id } } = await pedir('POST', '/juego/partidas', { token: tokenDe(ana) });
+        const responder = (paisId) => pedir('POST', `/juego/partidas/${id}/respuestas`, { cuerpo: { paisId } });
+        for (let i = 0; i < aciertos; i++) await responder(internas.partidas.get(id).pregunta.correcta);
+        const mala = () => internas.partidas.get(id).pregunta.opciones.find(o => o.id !== internas.partidas.get(id).pregunta.correcta).id;
+        await responder(mala());
+        return (await responder(mala())).cuerpo;
+      };
+      assert.equal((await jugar(3)).mejorPuntaje, 3);
+      assert.equal((await jugar(1)).mejorPuntaje, 3);
+      assert.equal(Number((await consultar('SELECT mejor_puntaje AS p FROM usuarios WHERE id = ?', [ana.id]))[0].p), 3);
     });
   });
 

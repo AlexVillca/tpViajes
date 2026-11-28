@@ -215,7 +215,55 @@ describe('límite de intentos de login', () => {
 
   test('pasados los 15 minutos la cuenta vuelve a poder entrar', async () => {
     for (let i = 0; i < internas.MAX_FALLOS; i++) await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'mala' } });
-    internas.intentosFallidos.get(`cuenta:${ana.id}`).desde -= internas.VENTANA_MS; // como si hubieran pasado 15 minutos
+    assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } })).status, 429);
+    for (const contador of base.tablas.limites) contador.vence = new Date(Date.now() - 1000); // como si hubieran pasado 15 minutos
     assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } })).status, 200);
+  });
+
+  // Los tests se conectan desde la propia máquina, así que la API cree el X-Forwarded-For, como
+  // con el proxy de producción: sirve para simular visitantes con IP distintas.
+  const desde = (ip) => ({ 'X-Forwarded-For': ip });
+  const entrarDesde = (ip, password) => pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password }, encabezados: desde(ip) });
+
+  test('quien se equivoca desde una IP se frena a sí mismo: el dueño sigue entrando desde la suya', async () => {
+    for (let i = 0; i < internas.MAX_FALLOS; i++) assert.equal((await entrarDesde('203.0.113.5', 'mala')).status, 401);
+    assert.equal((await entrarDesde('203.0.113.5', 'clave-de-ana')).status, 429, 'la IP que se equivocó queda frenada');
+    assert.equal((await entrarDesde('198.51.100.7', 'clave-de-ana')).status, 200, 'desde otra IP la cuenta entra');
+  });
+
+  test('las IPv6 de una misma red /64 comparten el contador', async () => {
+    for (let i = 0; i < internas.MAX_FALLOS; i++) await entrarDesde(`2001:db8:1:2::${(i + 1).toString(16)}`, 'mala');
+    assert.equal((await entrarDesde('2001:db8:1:2:abcd::99', 'clave-de-ana')).status, 429, 'otra dirección de la misma red');
+    assert.equal((await entrarDesde('2001:db8:1:3::1', 'clave-de-ana')).status, 200, 'otra red');
+  });
+
+  test(`con fallos desde muchas IP, la cuenta se frena entera al llegar a ${internas.MAX_FALLOS_CUENTA}`, async () => {
+    const vueltas = internas.MAX_FALLOS_CUENTA / internas.MAX_FALLOS;
+    for (let ip = 1; ip <= vueltas; ip++) {
+      for (let i = 0; i < internas.MAX_FALLOS; i++) assert.equal((await entrarDesde(`192.0.2.${ip}`, 'mala')).status, 401);
+    }
+    const frenado = await entrarDesde('198.51.100.200', 'clave-de-ana');
+    assert.equal(frenado.status, 429, 'una IP nueva tampoco entra');
+    assert.ok(Number(frenado.headers.get('retry-after')) > 0);
+  });
+
+  test('muchos intentos a la vez desde una IP no pasan del tope', async () => {
+    const respuestas = await Promise.all(Array.from({ length: internas.MAX_FALLOS + 5 }, () => entrarDesde('203.0.113.9', 'mala')));
+    const comparados = respuestas.filter(r => r.status === 401).length;
+    assert.ok(comparados >= 1 && comparados <= internas.MAX_FALLOS, `${comparados} llegaron a comparar la contraseña`);
+    assert.ok(respuestas.every(r => [401, 429].includes(r.status)), 'el resto se frenó');
+  });
+
+  test('las IP no se guardan tal cual en la base', async () => {
+    await entrarDesde('203.0.113.77', 'mala');
+    assert.equal(base.tablas.limites.length, 2, 'un contador para la IP y otro para la cuenta');
+    assert.ok(!JSON.stringify(base.tablas.limites).includes('203.0.113.77'));
+  });
+
+  test('el X-Forwarded-For solo se cree si el pedido llega desde la propia máquina', () => {
+    const confiar = require('../server').app.get('trust proxy fn');
+    assert.equal(confiar('127.0.0.1', 0), true, 'el proxy de la misma máquina');
+    assert.equal(confiar('::1', 0), true);
+    assert.equal(confiar('203.0.113.5', 0), false, 'alguien de afuera no puede inventarse una IP');
   });
 });

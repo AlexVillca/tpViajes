@@ -1,6 +1,6 @@
 // ============================================================
 // Tests del panel de administración (/admin/...): permisos, catálogo, moderación, reportes, usuarios,
-// estadísticas y registro de acciones. Usan la base en memoria (db/test/base-en-memoria.js).
+// estadísticas, mensajes de contacto y registro de acciones. Usan la base en memoria (db/test/base-en-memoria.js).
 // ============================================================
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,7 +32,8 @@ describe('permisos', () => {
   const rutas = [
     ['GET', '/admin/resumen'], ['GET', '/admin/paises'], ['PATCH', '/admin/paises/it'], ['GET', '/admin/comentarios'],
     ['DELETE', '/admin/comentarios/x'], ['GET', '/admin/reportes'], ['DELETE', '/admin/reportes/x'], ['GET', '/admin/usuarios'],
-    ['DELETE', '/admin/usuarios/x/bloqueo'], ['GET', '/admin/estadisticas'], ['GET', '/admin/registro']
+    ['DELETE', '/admin/usuarios/x/bloqueo'], ['GET', '/admin/estadisticas'], ['GET', '/admin/registro'],
+    ['GET', '/admin/mensajes'], ['DELETE', '/admin/mensajes/x']
   ];
 
   test('todas las rutas del panel piden sesión (401) y rol de admin (403)', async () => {
@@ -135,6 +136,24 @@ describe('catálogo (GET y PATCH /admin/paises)', () => {
     assert.equal(base.tablas.admin_registro.length, 0, 'lo rechazado no queda en el registro');
   });
 
+  test('no deja quitar una ciudad que ya estaba: sus comentarios y favoritos la buscan por el nombre', async () => {
+    base.tablas.paises.find(p => p.id === 'it').ciudades = JSON.stringify([roma, { nombre: 'Milán' }]);
+    const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [roma] } });
+    assert.equal(r.status, 400);
+    assert.equal(r.cuerpo.error, 'La ciudad "Milán" no se puede quitar: sus comentarios, valoraciones y favoritos están enlazados por el nombre.');
+    assert.equal(JSON.parse(base.tablas.paises.find(p => p.id === 'it').ciudades).length, 2, 'no se guardó nada');
+    assert.equal(base.tablas.admin_registro.length, 0);
+  });
+
+  test('una atracción puede quedar sin coordenadas (las dos vacías), pero no con una sola', async () => {
+    const sinCoordenadas = { ...coliseo, ubicacion: { direccion: 'Piazza del Colosseo', latitud: null, longitud: null } };
+    const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [{ ...roma, atracciones: [sinCoordenadas] }] } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.ciudades[0].atracciones[0].ubicacion, { direccion: 'Piazza del Colosseo', latitud: null, longitud: null });
+    const unaSola = { ...coliseo, ubicacion: { direccion: '', latitud: 41.89, longitud: null } };
+    assert.equal((await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [{ ...roma, atracciones: [unaSola] }] } })).status, 400);
+  });
+
   test('un país que no existe responde 404', async () => {
     assert.equal((await pedir('PATCH', '/admin/paises/no-existe', { token: tokenAdmin(), cuerpo: { capital: 'X' } })).status, 404);
   });
@@ -148,6 +167,44 @@ describe('moderación de comentarios', () => {
     assert.deepEqual(r.cuerpo.map(c => c.mensaje), ['Nuevo', 'Viejo']);
     assert.equal(r.cuerpo[0].pais, 'Italia');
     assert.ok(r.cuerpo[0].fecha);
+  });
+
+  test('trae de a páginas con ?limite y ?desde, sin repetir ni saltear comentarios', async () => {
+    for (let i = 0; i < 60; i++) base.agregarComentario({ paisId: 'it', ciudad: 'Roma', usuario: ana, mensaje: `Comentario ${i}` });
+    const primera = await pedir('GET', '/admin/comentarios?limite=50', { token: tokenAdmin() });
+    const segunda = await pedir('GET', '/admin/comentarios?limite=50&desde=50', { token: tokenAdmin() });
+    assert.equal(primera.cuerpo.length, 50);
+    assert.equal(segunda.cuerpo.length, 10);
+    assert.equal(primera.cuerpo[0].mensaje, 'Comentario 59', 'los más nuevos primero');
+    assert.equal(new Set([...primera.cuerpo, ...segunda.cuerpo].map(c => c.id)).size, 60);
+    assert.equal((await pedir('GET', '/admin/comentarios', { token: tokenAdmin() })).cuerpo.length, 50, 'sin ?limite trae 50');
+  });
+
+  test('busca en el texto, el autor, la ciudad y el país, sin distinguir mayúsculas ni acentos', async () => {
+    base.agregarPais({ id: 'ar', nombre: 'Argentina', codigo: 'AR', ciudades: [{ nombre: 'Córdoba' }] });
+    base.agregarComentario({ paisId: 'it', ciudad: 'Roma', usuario: ana, mensaje: 'Pasta riquísima' });
+    base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: beto, mensaje: 'Sierras lindas' });
+    const buscar = async (q) => (await pedir('GET', `/admin/comentarios?q=${encodeURIComponent(q)}`, { token: tokenAdmin() })).cuerpo.map(c => c.mensaje);
+    assert.deepEqual(await buscar('RIQUISIMA'), ['Pasta riquísima'], 'por el texto');
+    assert.deepEqual(await buscar('beto'), ['Sierras lindas'], 'por el autor');
+    assert.deepEqual(await buscar('cordoba'), ['Sierras lindas'], 'por la ciudad');
+    assert.deepEqual(await buscar('ital'), ['Pasta riquísima'], 'por el país');
+    assert.deepEqual(await buscar('zzz'), []);
+  });
+
+  test('en la búsqueda, % y _ son texto común y no comodines', async () => {
+    base.agregarComentario({ paisId: 'it', ciudad: 'Roma', usuario: ana, mensaje: 'Descuento del 50% en museos' });
+    base.agregarComentario({ paisId: 'it', ciudad: 'Roma', usuario: ana, mensaje: 'Sin descuento' });
+    const buscar = async (q) => (await pedir('GET', `/admin/comentarios?q=${encodeURIComponent(q)}`, { token: tokenAdmin() })).cuerpo.map(c => c.mensaje);
+    assert.deepEqual(await buscar('50%'), ['Descuento del 50% en museos']);
+    assert.deepEqual(await buscar('%'), ['Descuento del 50% en museos'], 'un % solo encuentra los que tienen un %');
+    assert.deepEqual(await buscar('_'), [], 'un _ no es "cualquier letra"');
+  });
+
+  test('una búsqueda o una página repetidas en la URL se rechazan', async () => {
+    assert.equal((await pedir('GET', '/admin/comentarios?q=a&q=b', { token: tokenAdmin() })).status, 400);
+    assert.equal((await pedir('GET', '/admin/usuarios?desde=0&desde=5', { token: tokenAdmin() })).status, 400);
+    assert.equal((await pedir('GET', '/admin/mensajes?limite=1&limite=2', { token: tokenAdmin() })).status, 400);
   });
 
   test('borrar un comentario lo saca, borra sus reportes y queda en el registro con el texto', async () => {
@@ -216,15 +273,69 @@ describe('usuarios (/admin/usuarios)', () => {
     assert.ok(lista.cuerpo.find(u => u.username === 'anabel').bloqueoSegundos > 0);
 
     assert.equal((await pedir('DELETE', `/admin/usuarios/${ana.id}/bloqueo`, { token: tokenAdmin() })).status, 204);
+    assert.equal(base.tablas.limites.length, 0, 'se borran el contador de la IP y el de la cuenta');
     assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-segura' } })).status, 200);
     assert.equal(ultimaAccion().accion, 'desbloquear_usuario');
     assert.equal(ultimaAccion().objetivo, 'anabel');
+  });
+
+  test('las cuentas con intentos frenados aparecen primero, aunque sean las más viejas', async () => {
+    for (let i = 0; i < internas.MAX_FALLOS; i++) {
+      await pedir('POST', '/login', { cuerpo: { usuario: 'admin', password: 'mala' }, encabezados: { 'X-Forwarded-For': '203.0.113.5' } });
+    }
+    const r = await pedir('GET', '/admin/usuarios', { token: tokenAdmin() });
+    assert.deepEqual(r.cuerpo.map(u => u.username), ['admin', 'beto', 'anabel']);
+    assert.ok(r.cuerpo[0].bloqueoSegundos > 0 && r.cuerpo[0].bloqueoSegundos <= internas.VENTANA_MS / 1000);
+    assert.equal(r.cuerpo[1].bloqueoSegundos, 0);
+  });
+
+  test('trae de a páginas y busca por nombre de usuario', async () => {
+    const nombres = Array.from({ length: 55 }, (_, i) => `viajero${i}`);
+    for (const nombre of nombres) base.agregarUsuario({ username: nombre, email: `${nombre}@mail.com` });
+    const primera = await pedir('GET', '/admin/usuarios?limite=50', { token: tokenAdmin() });
+    const segunda = await pedir('GET', '/admin/usuarios?limite=50&desde=50', { token: tokenAdmin() });
+    assert.equal(primera.cuerpo.length, 50);
+    assert.equal(segunda.cuerpo.length, 8, '55 nuevas más las 3 de siempre');
+    const encontradas = (await pedir('GET', '/admin/usuarios?q=VIAJERO1', { token: tokenAdmin() })).cuerpo.map(u => u.username);
+    assert.deepEqual(encontradas.sort(), nombres.filter(n => n.startsWith('viajero1')).sort());
   });
 
   test('desbloquear a alguien que no estaba frenado no hace nada ni lo anota; una cuenta inexistente da 404', async () => {
     assert.equal((await pedir('DELETE', `/admin/usuarios/${beto.id}/bloqueo`, { token: tokenAdmin() })).status, 204);
     assert.equal(base.tablas.admin_registro.length, 0);
     assert.equal((await pedir('DELETE', '/admin/usuarios/no-existe/bloqueo', { token: tokenAdmin() })).status, 404);
+  });
+});
+
+describe('mensajes de contacto (/admin/mensajes)', () => {
+  test('lista los mensajes, los más nuevos primero, con nombre, email y fecha', async () => {
+    base.agregarMensaje({ nombre: 'Lucía', mensaje: 'El primero de todos.' });
+    base.agregarMensaje({ nombre: 'Tomás', email: 'tomas@mail.com', mensaje: 'El segundo mensaje.' });
+    const r = await pedir('GET', '/admin/mensajes', { token: tokenAdmin() });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.map(m => m.nombre), ['Tomás', 'Lucía']);
+    assert.deepEqual(Object.keys(r.cuerpo[0]).sort(), ['email', 'fecha', 'id', 'mensaje', 'nombre']);
+    assert.equal(r.cuerpo[0].email, 'tomas@mail.com');
+  });
+
+  test('trae de a páginas', async () => {
+    for (let i = 0; i < 60; i++) base.agregarMensaje({ nombre: `Persona ${i}` });
+    assert.equal((await pedir('GET', '/admin/mensajes', { token: tokenAdmin() })).cuerpo.length, 50);
+    assert.equal((await pedir('GET', '/admin/mensajes?limite=50&desde=50', { token: tokenAdmin() })).cuerpo.length, 10);
+  });
+
+  test('borrar un mensaje lo saca de la base y en el registro queda solo el nombre', async () => {
+    const m = base.agregarMensaje({ nombre: 'Lucía', mensaje: 'Algo privado que no tiene que quedar guardado.' });
+    assert.equal((await pedir('DELETE', `/admin/mensajes/${m.id}`, { token: tokenAdmin() })).status, 204);
+    assert.equal(base.tablas.mensajes_contacto.length, 0);
+    assert.deepEqual([ultimaAccion().accion, ultimaAccion().objetivo, ultimaAccion().detalle], ['borrar_mensaje', 'Lucía', null]);
+    assert.equal((await pedir('DELETE', `/admin/mensajes/${m.id}`, { token: tokenAdmin() })).status, 404);
+  });
+
+  test('lo que alguien manda desde la página de contacto aparece en el panel', async () => {
+    await pedir('POST', '/contacto', { cuerpo: { nombre: 'Lucía', email: 'lucia@mail.com', mensaje: 'Me encantó la app, gracias.' } });
+    const r = await pedir('GET', '/admin/mensajes', { token: tokenAdmin() });
+    assert.equal(r.cuerpo[0].mensaje, 'Me encantó la app, gracias.');
   });
 });
 

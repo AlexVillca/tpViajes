@@ -12,8 +12,9 @@ Núcleo
 - Mapa interactivo (Leaflet / OpenStreetMap).
 - Sistema de comentarios por ciudad (crear, editar y eliminar los propios).
 - Favoritos: listas personalizadas de ciudades (crear, renombrar, eliminar).
-- Minijuego de banderas con ranking histórico de puntajes.
-- Panel de administración: editar el catálogo (países, atracciones e imágenes), ocultar países, revisar imágenes rotas, moderar comentarios y ver el registro de cambios.
+- Minijuego de banderas con ranking histórico de puntajes: el servidor arma las preguntas y lleva el puntaje.
+- Formulario de contacto: los mensajes quedan guardados y se leen desde el panel.
+- Panel de administración: editar el catálogo (países, atracciones e imágenes), ocultar países, revisar imágenes rotas, moderar comentarios, leer los mensajes de contacto y ver el registro de cambios.
 
 Seguridad
 - Autenticación con validación de contraseña en el backend (bcrypt).
@@ -21,7 +22,7 @@ Seguridad
 - Sesión con JWT en una cookie httpOnly (el JavaScript de la página no puede leer el token) e interceptor HTTP que manda la cookie y maneja los errores 401/403.
 - Guards de ruta para las secciones privadas.
 - Cada usuario solo puede ver y modificar su propia cuenta; no hay listados públicos con emails.
-- CORS con lista de orígenes permitidos y límite de intentos de inicio de sesión por cuenta.
+- CORS con lista de orígenes permitidos y límite de intentos de inicio de sesión por cuenta y por conexión, guardado en la base.
 - La API escucha por defecto solo en la propia máquina.
 
 Integraciones con APIs externas

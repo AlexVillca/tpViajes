@@ -263,12 +263,13 @@ describe('cuenta propia (GET y PATCH /usuarios/:id)', () => {
     assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { listasFavs: [{ idLista: 'l1' }] } })).status, 400);
   });
 
-  test('el mejor puntaje solo sube y tiene que ser un entero de 0 a 1.000.000', async () => {
-    assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { mejorPuntaje: 40 } })).cuerpo.mejorPuntaje, 40);
-    assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { mejorPuntaje: 10 } })).cuerpo.mejorPuntaje, 40);
-    for (const malo of [-1, 1.5, 'mucho', 1000001]) {
-      assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { mejorPuntaje: malo } })).status, 400);
+  test('el mejor puntaje no se puede mandar a mano: lo guarda el servidor al jugar', async () => {
+    for (const puntaje of [40, 0, 999999, 'mucho']) {
+      const r = await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { mejorPuntaje: puntaje } });
+      assert.equal(r.status, 400);
+      assert.equal(r.cuerpo.error, 'El puntaje se guarda jugando: no se puede cambiar a mano.');
     }
+    assert.equal(base.tablas.usuarios.find(u => u.id === ana.id).mejor_puntaje, 0);
   });
 
   test('para cambiar la contraseña hay que dar la actual; después vale solo la nueva', async () => {

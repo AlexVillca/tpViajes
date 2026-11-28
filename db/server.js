@@ -66,6 +66,10 @@ const pool = mysql.createPool({
 
 const app = express();
 app.disable('x-powered-by');
+// La API corre detrás de un proxy en la misma máquina, que agrega la IP del visitante en X-Forwarded-For.
+// Ese dato solo se cree cuando el pedido llega desde la propia máquina (el proxy): alguien de afuera no
+// puede inventarse una IP mandando el encabezado, porque su pedido no llega desde ahí.
+app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '100kb' }));
 app.use(cors({
   // Pedidos sin Origin (curl, el propio servidor) no son de un navegador y no llevan CORS.
@@ -142,6 +146,8 @@ const emailValido = (email) => typeof email === 'string' && email.length <= 254 
 // Un comentario tiene que ser texto: el mínimo es el mismo que pide el formulario y el máximo evita
 // que un texto enorme haga fallar la base.
 const MAX_COMENTARIO = 1000;
+// Un mensaje del formulario de contacto: más largo que un comentario, pero con tope.
+const MAX_MENSAJE_CONTACTO = 2000;
 function validarMensaje(mensaje) {
   if (typeof mensaje !== 'string') return 'El comentario tiene que ser un texto.';
   const largo = mensaje.trim().length;
@@ -289,42 +295,74 @@ function requiereAuth(req, res, next) {
   }
 }
 
-// ---------- Límite de intentos de login ----------
-// Por cuenta (no por IP, porque detrás de un proxy todas las conexiones llegan desde la misma dirección): después de
-// MAX_FALLOS contraseñas incorrectas seguidas, esa cuenta queda frenada VENTANA_MS. El contador se guarda con el id
-// de la cuenta, así que los intentos con el nombre de usuario y con el email suman al mismo contador.
+// ---------- Límites de intentos (login y formulario de contacto) ----------
+// Los contadores se guardan en la tabla "limites": no se borran al reiniciar el backend y valen igual si
+// hay más de una copia corriendo. Cada contador tiene un tope y vence: cuando vence, vuelve a empezar.
+//
+// Login: se cuenta por cuenta y por IP. Diez intentos fallidos desde una IP frenan esa cuenta quince
+// minutos, pero solo para esa IP: quien se equivoca se frena a sí mismo y el dueño puede seguir entrando
+// desde la suya. Para que un ataque repartido entre muchas IP tampoco pueda probar sin fin, cada cuenta
+// tiene además un tope de cien fallos en quince minutos, sumando todas las IP. Los intentos con el nombre
+// de usuario y con el email suman a los mismos contadores, porque se cuentan con el id de la cuenta.
 const MAX_FALLOS = 10;
+const MAX_FALLOS_CUENTA = 100;
 const VENTANA_MS = 15 * 60 * 1000;
-const intentosFallidos = new Map();
+// Contacto: hasta cinco mensajes por hora desde la misma IP.
+const MAX_MENSAJES = 5;
+const VENTANA_MENSAJES_MS = 60 * 60 * 1000;
 const HASH_DE_RELLENO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), SALT_ROUNDS);
 
-function segundosDeBloqueo(clave) {
-  const registro = intentosFallidos.get(clave);
-  if (!registro) return 0;
-  const restante = registro.desde + VENTANA_MS - Date.now();
-  if (restante <= 0) {
-    intentosFallidos.delete(clave);
-    return 0;
-  }
-  return registro.fallos >= MAX_FALLOS ? Math.ceil(restante / 1000) : 0;
+/** Resumen corto de un texto: sirve para comparar sin guardar el texto (y con largo fijo). */
+const resumen = (texto) => crypto.createHmac('sha256', JWT_SECRET).update(String(texto)).digest('hex').slice(0, 32);
+
+/** Red /64 de una dirección IPv6: sus primeros cuatro bloques, completos y sin ceros a la izquierda. */
+function redIpv6(ip) {
+  const sinZona = ip.split('%')[0];
+  const [izquierda, derecha = ''] = sinZona.split('::');
+  const antes = izquierda ? izquierda.split(':') : [];
+  const despues = sinZona.includes('::') && derecha ? derecha.split(':') : [];
+  const relleno = sinZona.includes('::') ? Array(Math.max(0, 8 - antes.length - despues.length)).fill('0') : [];
+  return [...antes, ...relleno, ...despues].slice(0, 4).map(bloque => bloque.replace(/^0+(?=.)/, '')).join(':');
 }
 
-function registrarFallo(clave) {
-  const registro = intentosFallidos.get(clave);
-  if (!registro || registro.desde + VENTANA_MS <= Date.now()) {
-    intentosFallidos.set(clave, { fallos: 1, desde: Date.now() });
-  } else {
-    registro.fallos += 1;
-  }
+/**
+ * La IP del visitante, lista para un contador. Las IPv6 se agrupan por su red /64, porque una misma
+ * conexión puede ir cambiando los últimos bloques. La IP no se guarda tal cual: se guarda su resumen.
+ */
+function claveDeIp(ip) {
+  let texto = String(ip || '').trim().toLowerCase();
+  if (texto.startsWith('::ffff:') && texto.includes('.')) texto = texto.slice(7); // IPv4 escrita como IPv6
+  if (texto.includes(':')) texto = redIpv6(texto);
+  return resumen(texto);
 }
 
-// Limpia los registros vencidos para que el mapa no crezca sin fin.
-setInterval(() => {
-  const ahora = Date.now();
-  for (const [clave, registro] of intentosFallidos) {
-    if (registro.desde + VENTANA_MS <= ahora) intentosFallidos.delete(clave);
-  }
-}, VENTANA_MS).unref();
+/** Segundos que faltan para que se libere un contador que llegó a su tope (0 si no está frenado). */
+function segundosDeBloqueo(contador, ahora = Date.now()) {
+  if (!contador || Number(contador.cantidad) < Number(contador.tope)) return 0;
+  const restante = new Date(contador.vence).getTime() - ahora;
+  return restante > 0 ? Math.ceil(restante / 1000) : 0;
+}
+
+async function leerContador(clave) {
+  const [filas] = await pool.query('SELECT cantidad, tope, vence FROM limites WHERE clave = ?', [clave]);
+  return filas[0] || null;
+}
+
+/**
+ * Suma uno al contador y devuelve cómo quedó; si ya había vencido, vuelve a empezar en 1. La suma la hace
+ * la base en una sola operación, así que aunque lleguen muchos pedidos a la vez ninguno se pierde.
+ */
+async function sumarAlContador(clave, cuentaId, tope, ventanaMs) {
+  const ahora = new Date();
+  const vence = new Date(ahora.getTime() + ventanaMs);
+  // "cantidad" se calcula antes que "vence": así las dos comparan contra el vencimiento que tenía la fila.
+  await pool.query(
+    `INSERT INTO limites (clave, cuenta_id, cantidad, tope, vence) VALUES (?, ?, 1, ?, ?)
+     ON DUPLICATE KEY UPDATE cantidad = IF(vence <= ?, 1, cantidad + 1), vence = IF(vence <= ?, ?, vence), tope = ?`,
+    [clave, cuentaId, tope, vence, ahora, ahora, vence, tope]
+  );
+  return leerContador(clave);
+}
 
 // Envuelve un handler async y manda los errores al manejador global.
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -344,8 +382,18 @@ app.post('/login', h(async (req, res) => {
 
   const encontrado = await buscarUsuarioPorIdentificador(identificador);
   // Si la cuenta no existe, se cuenta por el texto escrito: igual se frena a quien prueba nombres al azar.
-  const clave = encontrado ? `cuenta:${encontrado.id}` : `texto:${normalizar(identificador)}`;
-  const espera = segundosDeBloqueo(clave);
+  const deLaCuenta = encontrado ? `login:cuenta:${encontrado.id}` : `login:texto:${resumen(normalizar(identificador))}`;
+  const cuentaId = encontrado ? encontrado.id : null;
+  const deEstaIp = `${deLaCuenta}:ip:${claveDeIp(req.ip)}`;
+
+  // El intento de esta IP se suma antes de mirar la contraseña, y después se lee cómo quedó el contador:
+  // aunque lleguen muchos pedidos a la vez, nunca más de MAX_FALLOS llegan a comparar la contraseña.
+  // Si llegan juntos, puede que se rechacen más de la cuenta (el contador ya sumó a los otros), nunca menos.
+  const intentos = await sumarAlContador(deEstaIp, cuentaId, MAX_FALLOS, VENTANA_MS);
+  const espera = Math.max(
+    intentos.cantidad > MAX_FALLOS ? segundosDeBloqueo(intentos) : 0,
+    segundosDeBloqueo(await leerContador(deLaCuenta))
+  );
   if (espera > 0) {
     res.set('Retry-After', String(espera));
     return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo en unos minutos.' });
@@ -355,10 +403,11 @@ app.post('/login', h(async (req, res) => {
   // no delate qué cuentas existen. Mismo 401 para los dos casos.
   const passwordValida = bcrypt.compareSync(String(password), encontrado?.password || HASH_DE_RELLENO);
   if (!encontrado || !passwordValida) {
-    registrarFallo(clave);
+    await sumarAlContador(deLaCuenta, cuentaId, MAX_FALLOS_CUENTA, VENTANA_MS);
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
   }
-  intentosFallidos.delete(clave);
+  // Entró bien: esta IP vuelve a empezar de cero. El tope de la cuenta sigue contando hasta que vence.
+  await pool.query('DELETE FROM limites WHERE clave = ?', [deEstaIp]);
   return res.json({ user: iniciarSesion(res, encontrado) });
 }));
 
@@ -509,13 +558,10 @@ app.patch('/usuarios/:id', requiereAuth, h(async (req, res) => {
     if (!listas) return res.status(400).json({ error: 'Las listas de favoritos no tienen el formato esperado.' });
     cambios.listas_favs = JSON.stringify(listas);
   }
+  // El mejor puntaje lo guarda el propio servidor al terminar cada racha del minijuego (ver /juego):
+  // si se aceptara acá, cualquiera podría mandar el número que quisiera.
   if (body.mejorPuntaje !== undefined) {
-    const puntaje = Number(body.mejorPuntaje);
-    if (!Number.isInteger(puntaje) || puntaje < 0 || puntaje > 1000000) {
-      return res.status(400).json({ error: 'El puntaje no es válido.' });
-    }
-    // Solo se guarda si supera al anterior: el mejor puntaje nunca baja.
-    cambios.mejor_puntaje = Math.max(puntaje, Number(usuario.mejor_puntaje) || 0);
+    return res.status(400).json({ error: 'El puntaje se guarda jugando: no se puede cambiar a mano.' });
   }
   if (body.password !== undefined) {
     const errorPassword = validarPassword(body.password);
@@ -537,6 +583,152 @@ app.patch('/usuarios/:id', requiereAuth, h(async (req, res) => {
 
   const actualizado = await usuarioPorId(req.params.id);
   return res.json(usuarioPublico(actualizado));
+}));
+
+// ============================================================
+// Minijuego de banderas
+// El servidor elige la bandera y las cuatro opciones, guarda cuál es la correcta y lleva el puntaje.
+// El navegador solo muestra la pregunta y manda la opción elegida, así que no puede inventar puntos.
+// Cada pregunta tiene dos intentos: al segundo error termina la racha y, si hay sesión y la racha
+// superó el récord de la cuenta, se guarda como mejor puntaje.
+// Las partidas en curso viven en la memoria del proceso: si el backend se reinicia, la partida en
+// curso se corta (el récord ya guardado no se pierde).
+// ============================================================
+const partidas = new Map();
+const MAX_PARTIDAS = 10000;
+const VIDA_PARTIDA_MS = 2 * 60 * 60 * 1000;
+const INTENTOS_POR_PREGUNTA = 2;
+
+/** El usuario de la sesión si hay una válida, o null. A diferencia de requiereAuth, no exige sesión. */
+function sesionOpcional(req) {
+  const token = leerToken(req);
+  if (!token) return null;
+  try { return jwt.verify(token, JWT_SECRET); } catch { return null; }
+}
+
+/** Borra las partidas abandonadas y, si igual hay demasiadas, las más viejas. */
+function limpiarPartidas(ahora = Date.now()) {
+  for (const [id, partida] of partidas) {
+    if (partida.usada + VIDA_PARTIDA_MS <= ahora) partidas.delete(id);
+  }
+  for (const id of partidas.keys()) {
+    if (partidas.size < MAX_PARTIDAS) break;
+    partidas.delete(id);
+  }
+}
+
+/** Cuatro países distintos al azar, con la mezcla de Fisher-Yates (todas las combinaciones igual de probables). */
+function elegirOpciones(paises) {
+  const mezclados = [...paises];
+  for (let i = mezclados.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]];
+  }
+  return mezclados.slice(0, 4);
+}
+
+/** Arma una pregunta con los países visibles que tienen bandera, o null si no alcanzan. */
+async function nuevaPregunta() {
+  const [paises] = await pool.query("SELECT id, nombre, bandera, en FROM paises WHERE visible = 1 AND bandera IS NOT NULL AND bandera <> ''");
+  if (paises.length < 4) return null;
+  const opciones = elegirOpciones(paises);
+  const correcta = opciones[crypto.randomInt(opciones.length)];
+  return {
+    correcta: correcta.id,
+    bandera: correcta.bandera,
+    opciones: opciones.map(p => ({ id: p.id, nombre: p.nombre, en: parseJson(p.en)?.nombre ? { nombre: parseJson(p.en).nombre } : null })),
+    errores: 0
+  };
+}
+
+/** Arma la pregunta siguiente de una partida. Si la base falla, la partida se cierra y el navegador empieza otra. */
+async function siguientePregunta(id, partida) {
+  try {
+    partida.pregunta = await nuevaPregunta();
+  } catch (error) {
+    partidas.delete(id);
+    throw error;
+  }
+}
+
+/** Lo que ve el navegador de una pregunta: la bandera y las opciones, nunca cuál es la correcta. */
+const preguntaPublica = (pregunta) => pregunta && { bandera: pregunta.bandera, opciones: pregunta.opciones };
+
+// Empieza una partida. Se puede jugar sin sesión; con sesión, los récords quedan en la cuenta.
+app.post('/juego/partidas', h(async (req, res) => {
+  limpiarPartidas();
+  const pregunta = await nuevaPregunta();
+  if (!pregunta) return res.status(503).json({ error: 'No hay suficientes países con bandera para jugar.' });
+  const id = nuevoId();
+  partidas.set(id, { usuarioId: sesionOpcional(req)?.id ?? null, puntaje: 0, pregunta, usada: Date.now() });
+  return res.status(201).json({ id, puntaje: 0, pregunta: preguntaPublica(pregunta) });
+}));
+
+// Responde la pregunta actual de una partida.
+app.post('/juego/partidas/:id/respuestas', h(async (req, res) => {
+  const partida = partidas.get(req.params.id);
+  if (!partida) return res.status(404).json({ error: 'La partida no existe o venció. Empezá otra.' });
+  const pregunta = partida.pregunta;
+  // Entre que se resuelve una pregunta y llega la siguiente no hay nada para responder: así, mandar la
+  // misma respuesta correcta varias veces a la vez no suma más de un punto.
+  if (!pregunta) return res.status(409).json({ error: 'Esperá la próxima pregunta.' });
+  const { paisId } = req.body || {};
+  if (typeof paisId !== 'string' || !pregunta.opciones.some(o => o.id === paisId)) {
+    return res.status(400).json({ error: 'Esa opción no es de esta pregunta.' });
+  }
+  partida.usada = Date.now();
+
+  if (paisId === pregunta.correcta) {
+    partida.pregunta = null;
+    partida.puntaje += 1;
+    await siguientePregunta(req.params.id, partida);
+    return res.json({ correcta: true, terminada: false, respuesta: pregunta.correcta, puntaje: partida.puntaje, siguiente: preguntaPublica(partida.pregunta) });
+  }
+
+  pregunta.errores += 1;
+  if (pregunta.errores < INTENTOS_POR_PREGUNTA) {
+    return res.json({ correcta: false, terminada: false, puntaje: partida.puntaje });
+  }
+
+  // Segundo error: termina la racha y empieza otra desde cero en la misma partida.
+  partida.pregunta = null;
+  const puntajeFinal = partida.puntaje;
+  partida.puntaje = 0;
+  let mejorPuntaje = null;
+  if (partida.usuarioId) {
+    // Solo sube: GREATEST deja el mayor entre el récord guardado y esta racha.
+    await pool.query('UPDATE usuarios SET mejor_puntaje = GREATEST(mejor_puntaje, ?) WHERE id = ?', [puntajeFinal, partida.usuarioId]);
+    mejorPuntaje = (await usuarioPorId(partida.usuarioId))?.mejor_puntaje ?? null;
+  }
+  await siguientePregunta(req.params.id, partida);
+  return res.json({
+    correcta: false, terminada: true, respuesta: pregunta.correcta, puntaje: 0, puntajeFinal, mejorPuntaje,
+    siguiente: preguntaPublica(partida.pregunta)
+  });
+}));
+
+// ============================================================
+// Formulario de contacto
+// Los mensajes se guardan en la base y los leen los admins desde el panel (pestaña Mensajes).
+// ============================================================
+app.post('/contacto', h(async (req, res) => {
+  const { nombre, email, mensaje } = req.body || {};
+  if (typeof nombre !== 'string' || nombre.trim().length < 3 || nombre.trim().length > 80) {
+    return res.status(400).json({ error: 'El nombre tiene que tener entre 3 y 80 caracteres.' });
+  }
+  if (typeof email !== 'string' || !emailValido(email.trim())) return res.status(400).json({ error: 'El email no es válido.' });
+  if (typeof mensaje !== 'string' || mensaje.trim().length < 10 || mensaje.trim().length > MAX_MENSAJE_CONTACTO) {
+    return res.status(400).json({ error: `El mensaje tiene que tener entre 10 y ${MAX_MENSAJE_CONTACTO} caracteres.` });
+  }
+  // Contra el spam: cinco mensajes por hora desde la misma IP.
+  const contador = await sumarAlContador(`contacto:ip:${claveDeIp(req.ip)}`, null, MAX_MENSAJES, VENTANA_MENSAJES_MS);
+  if (contador.cantidad > MAX_MENSAJES) {
+    res.set('Retry-After', String(segundosDeBloqueo(contador)));
+    return res.status(429).json({ error: 'Mandaste muchos mensajes seguidos. Probá de nuevo más tarde.' });
+  }
+  await pool.query('INSERT INTO mensajes_contacto (id, nombre, email, mensaje) VALUES (?, ?, ?, ?)',
+    [nuevoId(), nombre.trim(), email.trim(), mensaje.trim()]);
+  return res.status(201).json({ ok: true });
 }));
 
 // ============================================================
@@ -785,8 +977,10 @@ function validarCiudades(ciudades) {
       const u = a.ubicacion;
       if (u !== undefined && u !== null) {
         if (typeof u !== 'object' || !textoOpcional(u.direccion, 300)) return `La ubicación de "${a.nombre}" no es válida.`;
-        if (typeof u.latitud !== 'number' || u.latitud < -90 || u.latitud > 90 || typeof u.longitud !== 'number' || u.longitud < -180 || u.longitud > 180) {
-          return `Las coordenadas de "${a.nombre}" no son válidas.`;
+        // Sin coordenadas (las dos vacías) la atracción no aparece en el mapa; si hay una, tienen que estar las dos.
+        const sinCoordenadas = u.latitud == null && u.longitud == null;
+        if (!sinCoordenadas && (typeof u.latitud !== 'number' || u.latitud < -90 || u.latitud > 90 || typeof u.longitud !== 'number' || u.longitud < -180 || u.longitud > 180)) {
+          return `Las coordenadas de "${a.nombre}" no son válidas: completá la latitud y la longitud, o dejá las dos vacías.`;
         }
       }
       if (!enValido(a.en, camposAtraccion, 3000)) return `La traducción de "${a.nombre}" no tiene el formato esperado.`;
@@ -845,8 +1039,15 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
   if (body.ciudades !== undefined) {
     const error = validarCiudades(body.ciudades);
     if (error) return res.status(400).json({ error });
-    cambios.ciudades = JSON.stringify(body.ciudades);
     const anteriores = new Set((parseJson(pais.ciudades, []) || []).map(c => c.nombre));
+    const enviadas = new Set(body.ciudades.map(c => c.nombre));
+    // Una ciudad no se puede quitar (ni renombrar): sus comentarios, valoraciones y favoritos la
+    // encuentran por el nombre, y quedarían sueltos.
+    const faltante = [...anteriores].find(nombre => !enviadas.has(nombre));
+    if (faltante) {
+      return res.status(400).json({ error: `La ciudad "${faltante}" no se puede quitar: sus comentarios, valoraciones y favoritos están enlazados por el nombre.` });
+    }
+    cambios.ciudades = JSON.stringify(body.ciudades);
     ciudadesNuevas = body.ciudades.map(c => c.nombre).filter(nombre => !anteriores.has(nombre));
   }
   if (Object.keys(cambios).length === 0) return res.status(400).json({ error: 'No hay cambios para guardar.' });
@@ -865,13 +1066,31 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
   return res.json(paisPublico(actualizado[0]));
 }));
 
-// Todos los comentarios, los más nuevos primero, para moderar.
+// Las listas largas del panel se piden de a páginas: ?limite=50&desde=0, y ?q=texto para buscar.
+// Devuelve null si algún parámetro no es un texto (por ejemplo, ?q=a&q=b llega como una lista).
+function paginaDe(query) {
+  if (![query.q, query.limite, query.desde].every(filtroValido)) return null;
+  const entero = (valor, porDefecto, minimo, maximo) => {
+    const n = Number(valor);
+    return valor === undefined || valor === '' || !Number.isInteger(n) ? porDefecto : Math.min(Math.max(n, minimo), maximo);
+  };
+  return { limite: entero(query.limite, 50, 1, 200), desde: entero(query.desde, 0, 0, 100000), q: (query.q || '').trim().slice(0, 100) };
+}
+
+// En un LIKE, "%" y "_" son comodines: se escapan para buscar el texto tal cual lo escribió el admin.
+const escaparLike = (texto) => texto.replace(/[\\%_]/g, c => `\\${c}`);
+const ERROR_PAGINA = 'La búsqueda y la página tienen que ser un texto.';
+
+// Comentarios para moderar, los más nuevos primero. La búsqueda mira el texto, el autor, la ciudad y el país.
 app.get('/admin/comentarios', requiereAdmin, h(async (req, res) => {
-  const limite = Math.min(Math.max(Number(req.query.limite) || 200, 1), 500);
+  const pagina = paginaDe(req.query);
+  if (!pagina) return res.status(400).json({ error: ERROR_PAGINA });
+  const busqueda = `%${escaparLike(pagina.q)}%`;
+  const donde = pagina.q ? 'WHERE c.mensaje LIKE ? OR c.usuario LIKE ? OR c.ciudad LIKE ? OR p.nombre LIKE ?' : '';
   const [filas] = await pool.query(
-    `SELECT c.*, p.nombre AS pais_nombre FROM comentarios c LEFT JOIN paises p ON p.id = c.pais_id
-     ORDER BY c.created_at DESC LIMIT ?`,
-    [limite]
+    `SELECT c.*, p.nombre AS pais_nombre FROM comentarios c LEFT JOIN paises p ON p.id = c.pais_id ${donde}
+     ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?`,
+    [...(pagina.q ? [busqueda, busqueda, busqueda, busqueda] : []), pagina.limite, pagina.desde]
   );
   return res.json(filas.map(f => ({ ...comentarioPublico(f), pais: f.pais_nombre, fecha: f.created_at })));
 }));
@@ -912,14 +1131,21 @@ app.delete('/admin/reportes/:comentarioId', requiereAdmin, h(async (req, res) =>
   return res.status(204).end();
 }));
 
-// Cuentas, sin datos sensibles (ni email ni contraseña): rol, alta, actividad y si están frenadas
-// por el límite de intentos de login. El rol no se cambia desde acá: solo con db/hacer-admin.js.
+// Cuentas, sin datos sensibles (ni email ni contraseña): rol, alta, actividad y si tienen intentos de
+// login frenados (desde alguna IP o en toda la cuenta). Primero las frenadas y después las más nuevas.
+// La búsqueda mira el nombre de usuario. El rol no se cambia desde acá: solo con db/hacer-admin.js.
 app.get('/admin/usuarios', requiereAdmin, h(async (req, res) => {
+  const pagina = paginaDe(req.query);
+  if (!pagina) return res.status(400).json({ error: ERROR_PAGINA });
+  const ahora = new Date();
   const [filas] = await pool.query(
     `SELECT u.id, u.username, u.rol, u.mejor_puntaje, u.created_at,
             (SELECT COUNT(*) FROM comentarios c WHERE c.usuario_id = u.id) AS comentarios,
-            (SELECT COUNT(*) FROM valoraciones v WHERE v.usuario_id = u.id) AS valoraciones
-       FROM usuarios u ORDER BY u.created_at DESC`
+            (SELECT COUNT(*) FROM valoraciones v WHERE v.usuario_id = u.id) AS valoraciones,
+            (SELECT MAX(l.vence) FROM limites l WHERE l.cuenta_id = u.id AND l.cantidad >= l.tope AND l.vence > ?) AS frenada_hasta
+       FROM usuarios u ${pagina.q ? 'WHERE u.username LIKE ?' : ''}
+      ORDER BY frenada_hasta IS NULL, u.created_at DESC, u.id DESC LIMIT ? OFFSET ?`,
+    [ahora, ...(pagina.q ? [`%${escaparLike(pagina.q)}%`] : []), pagina.limite, pagina.desde]
   );
   return res.json(filas.map(f => ({
     id: f.id,
@@ -929,18 +1155,35 @@ app.get('/admin/usuarios', requiereAdmin, h(async (req, res) => {
     mejorPuntaje: f.mejor_puntaje,
     comentarios: Number(f.comentarios),
     valoraciones: Number(f.valoraciones),
-    bloqueoSegundos: segundosDeBloqueo(`cuenta:${f.id}`)
+    bloqueoSegundos: f.frenada_hasta ? Math.max(0, Math.ceil((new Date(f.frenada_hasta).getTime() - ahora.getTime()) / 1000)) : 0
   })));
 }));
 
-// Desbloquea una cuenta frenada por el límite de intentos: borra su contador de fallos.
-// El contador vive en la memoria del proceso, así que esto vale para el servidor que atiende el pedido.
+// Desbloquea una cuenta: borra todos sus contadores de intentos (el de cada IP y el de la cuenta entera).
 app.delete('/admin/usuarios/:id/bloqueo', requiereAdmin, h(async (req, res) => {
   const usuario = await usuarioPorId(req.params.id);
   if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado.' });
-  if (intentosFallidos.delete(`cuenta:${usuario.id}`)) {
-    await registrarAccion(req, 'desbloquear_usuario', usuario.username);
-  }
+  const [resultado] = await pool.query('DELETE FROM limites WHERE cuenta_id = ?', [usuario.id]);
+  if (resultado.affectedRows) await registrarAccion(req, 'desbloquear_usuario', usuario.username);
+  return res.status(204).end();
+}));
+
+// Mensajes del formulario de contacto, los más nuevos primero.
+app.get('/admin/mensajes', requiereAdmin, h(async (req, res) => {
+  const pagina = paginaDe(req.query);
+  if (!pagina) return res.status(400).json({ error: ERROR_PAGINA });
+  const [filas] = await pool.query('SELECT * FROM mensajes_contacto ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+    [pagina.limite, pagina.desde]);
+  return res.json(filas.map(f => ({ id: f.id, nombre: f.nombre, email: f.email, mensaje: f.mensaje, fecha: f.created_at })));
+}));
+
+// En el registro queda solo el nombre de quien escribió: el mensaje es privado y se borra de verdad.
+app.delete('/admin/mensajes/:id', requiereAdmin, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT * FROM mensajes_contacto WHERE id = ?', [req.params.id]);
+  const mensaje = filas[0];
+  if (!mensaje) return res.status(404).json({ error: 'Mensaje no encontrado.' });
+  await pool.query('DELETE FROM mensajes_contacto WHERE id = ?', [mensaje.id]);
+  await registrarAccion(req, 'borrar_mensaje', mensaje.nombre);
   return res.status(204).end();
 }));
 
@@ -1029,6 +1272,11 @@ if (require.main === module) {
   // Antes de aceptar pedidos se asegura que la base tenga lo que necesita el panel de administración.
   asegurarEsquema(pool)
     .then(() => {
+      // Borra los contadores de intentos vencidos para que la tabla no crezca sin fin.
+      setInterval(() => {
+        pool.query('DELETE FROM limites WHERE vence < ?', [new Date()])
+          .catch(error => console.error('No se pudieron borrar los contadores vencidos:', error.message));
+      }, VENTANA_MS).unref();
       app.listen(PORT, HOST, () => {
         console.log(`Backend de TpViajes corriendo en http://${HOST}:${PORT}`);
         console.log(`Orígenes permitidos: ${ORIGENES_PERMITIDOS.join(', ')}`);
@@ -1048,7 +1296,9 @@ module.exports = {
     normalizar, parseJson, validarPassword, validarUsername, emailValido, validarMensaje, ciudadYPaisValidos,
     filtroValido, limpiarListasFavs, leerCookies, leerToken, campoDuplicado, puntajeValido, textoOpcional,
     urlSegura, objetoSimple, visaValida, enValido, validarCiudades, ultimosMeses, datosSesion, usuarioPublico,
-    comentarioPublico, valoracionPublica, paisPublico, segundosDeBloqueo, registrarFallo, intentosFallidos,
-    MAX_FALLOS, VENTANA_MS, MAX_COMENTARIO, COOKIE_NOMBRE
+    comentarioPublico, valoracionPublica, paisPublico, segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe,
+    escaparLike, elegirOpciones, preguntaPublica, limpiarPartidas, partidas, MAX_FALLOS, MAX_FALLOS_CUENTA,
+    VENTANA_MS, MAX_MENSAJES, VENTANA_MENSAJES_MS, MAX_PARTIDAS, VIDA_PARTIDA_MS, MAX_COMENTARIO,
+    MAX_MENSAJE_CONTACTO, COOKIE_NOMBRE
   }
 };

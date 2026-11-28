@@ -32,7 +32,7 @@ async function apagar() {
 
 /** Base en memoria nueva, conectada al pool del servidor. */
 function baseNueva() {
-  internas.intentosFallidos.clear();
+  internas.partidas.clear();
   return new BaseEnMemoria().conectar(pool);
 }
 

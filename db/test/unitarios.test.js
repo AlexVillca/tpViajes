@@ -1,6 +1,6 @@
 // ============================================================
 // Tests unitarios: prueban de a una las funciones del backend que no dependen de la base ni de la red
-// (validaciones, conversiones y el contador del límite de intentos).
+// (validaciones, conversiones, el cálculo de los límites de intentos y el sorteo del minijuego).
 // ============================================================
 const { describe, test, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,8 @@ const {
   normalizar, parseJson, validarPassword, validarUsername, emailValido, validarMensaje, ciudadYPaisValidos, filtroValido,
   limpiarListasFavs, leerCookies, leerToken, campoDuplicado, puntajeValido, urlSegura, objetoSimple, visaValida, enValido,
   validarCiudades, ultimosMeses, datosSesion, usuarioPublico, comentarioPublico, valoracionPublica, paisPublico,
-  segundosDeBloqueo, registrarFallo, intentosFallidos, MAX_FALLOS, VENTANA_MS, MAX_COMENTARIO, COOKIE_NOMBRE
+  segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe, escaparLike, elegirOpciones, preguntaPublica, limpiarPartidas,
+  partidas, VIDA_PARTIDA_MS, MAX_PARTIDAS, MAX_COMENTARIO, COOKIE_NOMBRE
 } = internas;
 
 // El pool de MySQL se crea al cargar el servidor; acá no se usa, así que se cierra al terminar.
@@ -217,11 +218,17 @@ describe('validaciones del catálogo', () => {
       [[ciudad({ atracciones: [atraccion({ imagen: 'javascript:alert(1)' })] })], 'La imagen de "Coliseo" tiene que ser un link http(s).'],
       [[ciudad({ atracciones: [atraccion({ paginaWeb: 'javascript:alert(1)' })] })], 'La página web de "Coliseo" tiene que ser un link http(s).'],
       [[ciudad({ atracciones: [atraccion({ valoracion: 7 })] })], 'La valoración de "Coliseo" tiene que ir de 0 a 5.'],
-      [[ciudad({ atracciones: [atraccion({ ubicacion: { latitud: 91, longitud: 0 } })] })], 'Las coordenadas de "Coliseo" no son válidas.'],
+      [[ciudad({ atracciones: [atraccion({ ubicacion: { latitud: 91, longitud: 0 } })] })], 'Las coordenadas de "Coliseo" no son válidas: completá la latitud y la longitud, o dejá las dos vacías.'],
+      [[ciudad({ atracciones: [atraccion({ ubicacion: { latitud: 41.89, longitud: null } })] })], 'Las coordenadas de "Coliseo" no son válidas: completá la latitud y la longitud, o dejá las dos vacías.'],
       [[ciudad({ atracciones: [atraccion({ ubicacion: 'en el centro' })] })], 'La ubicación de "Coliseo" no es válida.'],
       [[ciudad({ atracciones: [atraccion({ en: { precio: 'x' } })] })], 'La traducción de "Coliseo" no tiene el formato esperado.']
     ];
     for (const [ciudades, mensaje] of casos) assert.equal(validarCiudades(ciudades), mensaje);
+  });
+
+  test('validarCiudades acepta una atracción sin coordenadas (las dos vacías): no aparece en el mapa', () => {
+    assert.equal(validarCiudades([ciudad({ atracciones: [atraccion({ ubicacion: { direccion: 'Piazza del Colosseo', latitud: null, longitud: null } })] })]), null);
+    assert.equal(validarCiudades([ciudad({ atracciones: [atraccion({ ubicacion: { direccion: 'Piazza del Colosseo' } })] })]), null);
   });
 
   test('validarCiudades descarta los textos de relleno de la carga inicial en vez de rechazar el país', () => {
@@ -264,24 +271,110 @@ describe('conversión de filas de la base a la forma que usa el front', () => {
   });
 });
 
-describe('contador del límite de intentos', () => {
-  test(`después de ${MAX_FALLOS} fallos la cuenta queda frenada y se informa cuánto falta`, () => {
-    intentosFallidos.clear();
-    for (let i = 0; i < MAX_FALLOS - 1; i++) registrarFallo('cuenta:1');
-    assert.equal(segundosDeBloqueo('cuenta:1'), 0, `con ${MAX_FALLOS - 1} fallos todavía puede probar`);
-    registrarFallo('cuenta:1');
-    const espera = segundosDeBloqueo('cuenta:1');
-    assert.ok(espera > 0 && espera <= VENTANA_MS / 1000, `espera ${espera} s`);
-    assert.equal(segundosDeBloqueo('cuenta:2'), 0, 'otra cuenta no se ve afectada');
+describe('límites de intentos', () => {
+  const ahora = Date.parse('2026-11-28T12:00:00Z');
+  const contador = (cantidad, segundosQueFaltan, tope = 10) => ({ cantidad, tope, vence: new Date(ahora + segundosQueFaltan * 1000) });
+
+  test('segundosDeBloqueo: frenado solo si llegó al tope y todavía no venció, y dice cuánto falta', () => {
+    assert.equal(segundosDeBloqueo(null, ahora), 0, 'sin contador');
+    assert.equal(segundosDeBloqueo(contador(9, 600), ahora), 0, 'todavía no llegó al tope');
+    assert.equal(segundosDeBloqueo(contador(10, 600), ahora), 600, 'llegó al tope');
+    assert.equal(segundosDeBloqueo(contador(25, 0.2), ahora), 1, 'redondea para arriba');
+    assert.equal(segundosDeBloqueo(contador(25, -1), ahora), 0, 'ya venció');
   });
 
-  test('pasada la ventana de 15 minutos, el contador se borra solo', () => {
-    intentosFallidos.clear();
-    for (let i = 0; i < MAX_FALLOS; i++) registrarFallo('cuenta:1');
-    intentosFallidos.get('cuenta:1').desde -= VENTANA_MS; // como si hubieran pasado 15 minutos
-    assert.equal(segundosDeBloqueo('cuenta:1'), 0);
-    assert.equal(intentosFallidos.has('cuenta:1'), false);
-    registrarFallo('cuenta:1');
-    assert.equal(intentosFallidos.get('cuenta:1').fallos, 1, 'un fallo nuevo arranca la cuenta de cero');
+  test('claveDeIp no guarda la IP tal cual y da lo mismo con o sin prefijo IPv6', () => {
+    const clave = claveDeIp('203.0.113.5');
+    assert.match(clave, /^[0-9a-f]{32}$/);
+    assert.ok(!clave.includes('203'));
+    assert.equal(claveDeIp('::ffff:203.0.113.5'), clave, 'IPv4 escrita como IPv6');
+    assert.equal(claveDeIp(' 203.0.113.5 '), clave);
+    assert.notEqual(claveDeIp('203.0.113.6'), clave);
+  });
+
+  test('claveDeIp agrupa las IPv6 por su red /64', () => {
+    assert.equal(claveDeIp('2001:db8:0:1::1'), claveDeIp('2001:0DB8:0000:0001:ffff:eeee:dddd:cccc'));
+    assert.notEqual(claveDeIp('2001:db8:0:1::1'), claveDeIp('2001:db8:0:2::1'));
+  });
+
+  test('redIpv6 completa las abreviaturas y saca los ceros de adelante', () => {
+    assert.equal(redIpv6('2001:db8::1'), '2001:db8:0:0');
+    assert.equal(redIpv6('2001:0db8:0000:0042:abcd::1'), '2001:db8:0:42');
+    assert.equal(redIpv6('::1'), '0:0:0:0');
+    assert.equal(redIpv6('fe80::1%eth0'), 'fe80:0:0:0');
+  });
+
+  test('resumen da siempre lo mismo para el mismo texto, con largo fijo', () => {
+    assert.equal(resumen('ana'), resumen('ana'));
+    assert.notEqual(resumen('ana'), resumen('Ana'));
+    assert.equal(resumen('x'.repeat(500)).length, 32);
+  });
+});
+
+describe('páginas y búsquedas del panel', () => {
+  test('paginaDe pone valores por defecto, respeta los topes y limpia la búsqueda', () => {
+    assert.deepEqual(paginaDe({}), { limite: 50, desde: 0, q: '' });
+    assert.deepEqual(paginaDe({ limite: '500', desde: '-3', q: '  roma  ' }), { limite: 200, desde: 0, q: 'roma' });
+    assert.deepEqual(paginaDe({ limite: 'mucho', desde: '1.5' }), { limite: 50, desde: 0, q: '' });
+    assert.equal(paginaDe({ q: 'x'.repeat(300) }).q.length, 100);
+  });
+
+  test('paginaDe rechaza parámetros repetidos (llegan como lista)', () => {
+    assert.equal(paginaDe({ q: ['a', 'b'] }), null);
+    assert.equal(paginaDe({ limite: ['1', '2'] }), null);
+  });
+
+  test('escaparLike hace que %, _ y la barra invertida se busquen como texto', () => {
+    assert.equal(escaparLike('50%'), '50\\%');
+    assert.equal(escaparLike('a_b'), 'a\\_b');
+    assert.equal(escaparLike('c:\\x'), 'c:\\\\x');
+    assert.equal(escaparLike('Córdoba'), 'Córdoba');
+  });
+});
+
+describe('minijuego', () => {
+  const paises = ['ar', 'br', 'cl', 'uy', 'py', 'bo'].map(id => ({ id, nombre: id.toUpperCase() }));
+
+  test('elegirOpciones devuelve cuatro países distintos, sin repetir', () => {
+    for (let i = 0; i < 200; i++) {
+      const opciones = elegirOpciones(paises);
+      assert.equal(opciones.length, 4);
+      assert.equal(new Set(opciones.map(p => p.id)).size, 4);
+    }
+  });
+
+  test('la mezcla es pareja: cada país sale primero más o menos la misma cantidad de veces', () => {
+    const primeros = new Map();
+    const vueltas = 6000;
+    for (let i = 0; i < vueltas; i++) {
+      const id = elegirOpciones(paises)[0].id;
+      primeros.set(id, (primeros.get(id) || 0) + 1);
+    }
+    for (const pais of paises) {
+      const veces = primeros.get(pais.id) || 0;
+      // Lo esperado es 1000 por país. El margen (±150) es más de cinco veces el desvío normal del sorteo,
+      // así que una mezcla pareja no falla por mala suerte; una despareja (como sort con Math.random) sí.
+      assert.ok(veces > 850 && veces < 1150, `${pais.id} salió primero ${veces} veces`);
+    }
+  });
+
+  test('preguntaPublica no deja ver cuál es la correcta', () => {
+    const pregunta = { correcta: 'ar', bandera: 'https://banderas/ar.svg', opciones: paises.slice(0, 4), errores: 1 };
+    assert.deepEqual(Object.keys(preguntaPublica(pregunta)).sort(), ['bandera', 'opciones']);
+    assert.equal(preguntaPublica(null), null);
+  });
+
+  test('limpiarPartidas borra las abandonadas y, si igual sobran, las más viejas', () => {
+    partidas.clear();
+    const ahora = Date.now();
+    partidas.set('vieja', { usada: ahora - VIDA_PARTIDA_MS - 1 });
+    partidas.set('nueva', { usada: ahora });
+    limpiarPartidas(ahora);
+    assert.deepEqual([...partidas.keys()], ['nueva']);
+    for (let i = 0; i < MAX_PARTIDAS + 5; i++) partidas.set(`p${i}`, { usada: ahora });
+    limpiarPartidas(ahora);
+    assert.ok(partidas.size < MAX_PARTIDAS);
+    assert.ok(!partidas.has('nueva') && partidas.has(`p${MAX_PARTIDAS + 4}`), 'se van primero las más viejas');
+    partidas.clear();
   });
 });

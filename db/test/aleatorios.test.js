@@ -74,6 +74,10 @@ beforeEach(() => {
   base.agregarPais({ id: 'ar', nombre: 'Argentina', codigo: 'AR', ciudades: [{ nombre: 'Córdoba', atracciones: [] }] });
   comentarioDeBeto = base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: beto, mensaje: 'Hola' });
   valoracionDeAna = base.agregarValoracion({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, puntaje: 4 });
+  // Países con bandera para el minijuego, y una partida ya empezada para responderle cualquier cosa.
+  for (const id of ['br', 'cl', 'uy', 'py']) base.agregarPais({ id, nombre: id.toUpperCase(), codigo: id.toUpperCase(), bandera: `https://banderas.ejemplo/${id}.svg` });
+  const opciones = ['br', 'cl', 'uy', 'py'].map(id => ({ id, nombre: id.toUpperCase(), en: null }));
+  internas.partidas.set('partida-al-azar', { usuarioId: null, puntaje: 0, pregunta: { correcta: 'br', bandera: 'https://banderas.ejemplo/br.svg', opciones, errores: 0 }, usada: Date.now() });
 });
 
 /** Ningún pedido puede terminar en 500, y toda respuesta con cuerpo tiene que ser JSON. */
@@ -93,7 +97,9 @@ describe(`pedidos con datos al azar (semilla ${SEMILLA}): nunca un 500`, () => {
     ['PATCH', '/comentarios/:id', () => `/comentarios/${comentarioDeBeto.id}`, ['mensaje'], () => tokenDe(beto), 80],
     ['POST', '/valoraciones', () => '/valoraciones', ['ciudad', 'paisId', 'puntaje'], () => tokenDe(beto), 80],
     ['PATCH', '/valoraciones/:id', () => `/valoraciones/${valoracionDeAna.id}`, ['puntaje'], () => tokenDe(ana), 80],
-    ['PATCH', '/admin/paises/:id', () => '/admin/paises/ar', ['nombre', 'capital', 'visible', 'en', 'visa', 'ciudades'], () => tokenDe(admin), 120]
+    ['PATCH', '/admin/paises/:id', () => '/admin/paises/ar', ['nombre', 'capital', 'visible', 'en', 'visa', 'ciudades'], () => tokenDe(admin), 120],
+    ['POST', '/contacto', () => '/contacto', ['nombre', 'email', 'mensaje'], null, 60],
+    ['POST', '/juego/partidas/:id/respuestas', () => '/juego/partidas/partida-al-azar/respuestas', ['paisId'], null, 60]
   ];
 
   for (const [metodo, nombre, ruta, campos, token, vueltas] of rutas) {
@@ -112,7 +118,8 @@ describe(`pedidos con datos al azar (semilla ${SEMILLA}): nunca un 500`, () => {
       for (const [metodo, ruta, token] of [
         ['POST', `/comentarios/${id}/reportes`, tokenDe(ana)], ['PATCH', `/comentarios/${id}`, tokenDe(ana)],
         ['DELETE', `/comentarios/${id}`, tokenDe(ana)], ['GET', `/usuarios/${id}`, tokenDe(ana)],
-        ['DELETE', `/admin/usuarios/${id}/bloqueo`, tokenDe(admin)], ['DELETE', `/admin/reportes/${id}`, tokenDe(admin)]
+        ['DELETE', `/admin/usuarios/${id}/bloqueo`, tokenDe(admin)], ['DELETE', `/admin/reportes/${id}`, tokenDe(admin)],
+        ['DELETE', `/admin/mensajes/${id}`, tokenDe(admin)], ['POST', `/juego/partidas/${id}/respuestas`, null]
       ]) {
         const cuerpo = metodo === 'GET' ? undefined : { mensaje: 'Hola que tal' };
         comprobar(await pedir(metodo, ruta, { token, cuerpo }), `${metodo} ${ruta}`);
@@ -128,6 +135,10 @@ describe(`pedidos con datos al azar (semilla ${SEMILLA}): nunca un 500`, () => {
       comprobar(await pedir('GET', `/comentarios?${consulta}`), `GET /comentarios?${consulta}`);
       comprobar(await pedir('GET', `/valoraciones?${consulta}`), `GET /valoraciones?${consulta}`);
       comprobar(await pedir('GET', `/ranking?limite=${parametro()}`), 'GET /ranking');
+      const pagina = `q=${parametro()}&limite=${parametro()}&desde=${parametro()}${g.azar() < 0.3 ? `&q=${parametro()}` : ''}`;
+      for (const lista of ['comentarios', 'usuarios', 'mensajes']) {
+        comprobar(await pedir('GET', `/admin/${lista}?${pagina}`, { token: tokenDe(admin) }), `GET /admin/${lista}?${pagina}`);
+      }
     }
   });
 
@@ -137,6 +148,8 @@ describe(`pedidos con datos al azar (semilla ${SEMILLA}): nunca un 500`, () => {
       comprobar(await pedir('POST', '/login', { crudo }), `POST /login con ${crudo}`);
       comprobar(await pedir('POST', '/comentarios', { crudo, token: tokenDe(ana) }), `POST /comentarios con ${crudo}`);
       comprobar(await pedir('PATCH', '/admin/paises/ar', { crudo, token: tokenDe(admin) }), `PATCH /admin/paises con ${crudo}`);
+      comprobar(await pedir('POST', '/contacto', { crudo }), `POST /contacto con ${crudo}`);
+      comprobar(await pedir('POST', '/juego/partidas/partida-al-azar/respuestas', { crudo }), `POST /juego/.../respuestas con ${crudo}`);
     }
   });
 });

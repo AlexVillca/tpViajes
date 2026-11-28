@@ -6,7 +6,9 @@
 //   - comparaciones de texto sin distinguir mayúsculas ni acentos, como la colación utf8mb4_unicode_ci;
 //   - claves foráneas: no se puede comentar con una cuenta que no existe y, al borrar un comentario,
 //     se borran sus reportes (ON DELETE CASCADE);
-//   - la restricción de la valoración (de 1 a 5) y el orden por fecha.
+//   - la restricción de la valoración (de 1 a 5) y el orden por fecha;
+//   - el LIKE de las búsquedas del panel (con % y _ como comodines y \ para escaparlos);
+//   - el "INSERT ... ON DUPLICATE KEY UPDATE" de los contadores de intentos.
 // Si el servidor hace una consulta que esta base no conoce, el test falla con "Consulta no prevista":
 // así se nota enseguida cuando cambia el SQL del servidor.
 // ============================================================
@@ -30,6 +32,21 @@ const sinReferencia = (restriccion) => errorMysql('ER_NO_REFERENCED_ROW_2',
 /** Mes "AAAA-MM" de una fecha en la hora local, como DATE_FORMAT(fecha, '%Y-%m'). */
 const mesDe = (fecha) => `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
 
+/** "valor LIKE patron" de MySQL: % es cualquier texto, _ un carácter y \ escapa al que sigue. NULL nunca coincide. */
+function como(valor, patron) {
+  if (valor === null || valor === undefined) return false;
+  const p = clave(patron);
+  let regex = '';
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '\\' && i + 1 < p.length) regex += p[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    else if (c === '%') regex += '.*';
+    else if (c === '_') regex += '.';
+    else regex += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${regex}$`, 's').test(clave(valor));
+}
+
 class BaseEnMemoria {
   constructor() {
     this.vaciar();
@@ -37,10 +54,11 @@ class BaseEnMemoria {
 
   /** Deja todas las tablas vacías. Las fechas arrancan el 1/1/2026 y avanzan un segundo por fila. */
   vaciar() {
-    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [] };
+    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [], limites: [], mensajes_contacto: [] };
     this.consultas = [];
     this.reloj = new Date(2026, 0, 1).getTime();
     this.fallas = [];
+    this.demoras = [];
   }
 
   ahora() {
@@ -59,6 +77,11 @@ class BaseEnMemoria {
     this.fallas.push({ patron, error });
   }
 
+  /** Hace que la próxima consulta que coincida con el patrón tarde ms en responder (para probar pedidos a la vez). */
+  demorarEn(patron, ms) {
+    this.demoras.push({ patron, ms });
+  }
+
   // ---------- Datos de prueba ----------
 
   agregarUsuario({ id = crypto.randomUUID(), username, email, password = 'clave-segura', rol = 'usuario', mejorPuntaje = 0, listasFavs = [], creado } = {}) {
@@ -73,7 +96,7 @@ class BaseEnMemoria {
   agregarPais({ id, nombre, codigo, visible = true, ciudades = [], en = null, visa = null, ...otros } = {}) {
     const fila = {
       id, nombre, nombre_oficial: otros.nombreOficial ?? null, capital: otros.capital ?? null, codigo: codigo ?? null,
-      latitud: otros.latitud ?? null, longitud: otros.longitud ?? null, bandera: null, idioma_oficial: null,
+      latitud: otros.latitud ?? null, longitud: otros.longitud ?? null, bandera: otros.bandera ?? null, idioma_oficial: null,
       moneda: otros.moneda ?? null, continente: otros.continente ?? null, clima: null, gastronomia: null, cultura: null,
       seguridad: null, transporte: null, visible: visible ? 1 : 0, visa: visa && JSON.stringify(visa),
       ciudades: JSON.stringify(ciudades), en: en && JSON.stringify(en)
@@ -100,6 +123,12 @@ class BaseEnMemoria {
     return fila;
   }
 
+  agregarMensaje({ id = crypto.randomUUID(), nombre = 'Lucía', email = 'lucia@mail.com', mensaje = 'Hola, quería hacer una consulta.', creado } = {}) {
+    const fila = { id, nombre, email, mensaje, created_at: creado ?? this.ahora() };
+    this.tablas.mensajes_contacto.push(fila);
+    return fila;
+  }
+
   // ---------- Consultas ----------
 
   async query(sqlOriginal, params = []) {
@@ -107,6 +136,8 @@ class BaseEnMemoria {
     this.consultas.push({ sql, params });
     const falla = this.fallas.findIndex(f => f.patron.test(sql));
     if (falla >= 0) throw this.fallas.splice(falla, 1)[0].error;
+    const demora = this.demoras.findIndex(d => d.patron.test(sql));
+    if (demora >= 0) await new Promise(listo => setTimeout(listo, this.demoras.splice(demora, 1)[0].ms));
     for (const [patron, responder] of this.respuestas()) {
       const partes = sql.match(patron);
       if (partes) return responder(params, partes);
@@ -122,6 +153,13 @@ class BaseEnMemoria {
     const porId = (tabla, id) => t[tabla].find(f => iguales(f.id, id));
     const masNuevo = (a, b) => b.created_at - a.created_at;
     const masViejo = (a, b) => a.created_at - b.created_at;
+    /** "ORDER BY created_at DESC, id DESC": los más nuevos primero y, si empatan, por id. */
+    const masNuevoPorId = (a, b) => masNuevo(a, b) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+    const borrar = (tabla, condicion) => {
+      const antes = t[tabla].length;
+      t[tabla] = t[tabla].filter(f => !condicion(f));
+      return hecho(antes - t[tabla].length);
+    };
 
     const verificarUsuarioUnico = (fila) => {
       for (const otro of t.usuarios) {
@@ -172,6 +210,12 @@ class BaseEnMemoria {
           t.usuarios.push(fila);
           return hecho(1);
         }],
+      // Va antes que el UPDATE genérico: GREATEST deja el mayor entre el récord guardado y el nuevo.
+      [/^UPDATE usuarios SET mejor_puntaje = GREATEST\(mejor_puntaje, \?\) WHERE id = \?$/, ([puntaje, id]) => {
+        const usuario = porId('usuarios', id);
+        if (usuario) usuario.mejor_puntaje = Math.max(Number(usuario.mejor_puntaje) || 0, puntaje);
+        return hecho(usuario ? 1 : 0);
+      }],
       [/^UPDATE usuarios SET (.+) WHERE id = \?$/, (params, [, sets]) => actualizar('usuarios', sets, params, verificarUsuarioUnico)],
       [/^UPDATE comentarios SET usuario = \? WHERE usuario_id = \?$/, ([nombre, usuarioId]) => {
         const propios = t.comentarios.filter(c => iguales(c.usuario_id, usuarioId));
@@ -183,12 +227,25 @@ class BaseEnMemoria {
           .sort((a, b) => b.mejor_puntaje - a.mejor_puntaje || a.username.localeCompare(b.username))
           .slice(0, limite).map(u => ({ username: u.username, mejor_puntaje: u.mejor_puntaje })))],
       [/^SELECT listas_favs FROM usuarios$/, () => filas(t.usuarios.map(u => ({ listas_favs: u.listas_favs })))],
-      [/^SELECT u\.id, u\.username, u\.rol, u\.mejor_puntaje, u\.created_at, \(SELECT COUNT\(\*\) FROM comentarios c WHERE c\.usuario_id = u\.id\) AS comentarios, \(SELECT COUNT\(\*\) FROM valoraciones v WHERE v\.usuario_id = u\.id\) AS valoraciones FROM usuarios u ORDER BY u\.created_at DESC$/,
-        () => filas([...t.usuarios].sort(masNuevo).map(u => ({
-          id: u.id, username: u.username, rol: u.rol, mejor_puntaje: u.mejor_puntaje, created_at: u.created_at,
-          comentarios: t.comentarios.filter(c => c.usuario_id === u.id).length,
-          valoraciones: t.valoraciones.filter(v => v.usuario_id === u.id).length
-        })))],
+      [/^SELECT u\.id, u\.username, u\.rol, u\.mejor_puntaje, u\.created_at, \(SELECT COUNT\(\*\) FROM comentarios c WHERE c\.usuario_id = u\.id\) AS comentarios, \(SELECT COUNT\(\*\) FROM valoraciones v WHERE v\.usuario_id = u\.id\) AS valoraciones, \(SELECT MAX\(l\.vence\) FROM limites l WHERE l\.cuenta_id = u\.id AND l\.cantidad >= l\.tope AND l\.vence > \?\) AS frenada_hasta FROM usuarios u( WHERE u\.username LIKE \?)? ORDER BY frenada_hasta IS NULL, u\.created_at DESC, u\.id DESC LIMIT \? OFFSET \?$/,
+        (params, [, conBusqueda]) => {
+          const [ahora, ...resto] = params;
+          const patron = conBusqueda ? resto.shift() : null;
+          const [limite, desde] = resto;
+          const frenadaHasta = (u) => {
+            const vigentes = t.limites.filter(l => iguales(l.cuenta_id, u.id) && l.cantidad >= l.tope && l.vence > new Date(ahora));
+            return vigentes.length ? new Date(Math.max(...vigentes.map(l => l.vence.getTime()))) : null;
+          };
+          const lista = t.usuarios.filter(u => !patron || como(u.username, patron)).map(u => ({
+            id: u.id, username: u.username, rol: u.rol, mejor_puntaje: u.mejor_puntaje, created_at: u.created_at,
+            comentarios: t.comentarios.filter(c => c.usuario_id === u.id).length,
+            valoraciones: t.valoraciones.filter(v => v.usuario_id === u.id).length,
+            frenada_hasta: frenadaHasta(u)
+          }));
+          // Primero las frenadas (frenada_hasta IS NULL da 0 para ellas), después las más nuevas.
+          lista.sort((a, b) => (a.frenada_hasta === null) - (b.frenada_hasta === null) || masNuevoPorId(a, b));
+          return filas(lista.slice(desde, desde + limite));
+        }],
 
       // ----- conteos del resumen -----
       [/^SELECT COUNT\(\*\) AS n FROM (usuarios|comentarios|valoraciones|paises)$/, (_, [, tabla]) => [[{ n: t[tabla].length }]]],
@@ -201,6 +258,8 @@ class BaseEnMemoria {
       [/^SELECT \* FROM paises ORDER BY nombre$/, () => filas([...t.paises].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))],
       [/^SELECT \* FROM paises WHERE id = \?(?: LIMIT 1)?$/, ([id]) => filas([porId('paises', id)].filter(Boolean))],
       [/^SELECT id, nombre, codigo FROM paises$/, () => filas(t.paises.map(p => ({ id: p.id, nombre: p.nombre, codigo: p.codigo })))],
+      [/^SELECT id, nombre, bandera, en FROM paises WHERE visible = 1 AND bandera IS NOT NULL AND bandera <> ''$/, () =>
+        filas(t.paises.filter(p => p.visible && p.bandera).map(p => ({ id: p.id, nombre: p.nombre, bandera: p.bandera, en: p.en })))],
       [/^UPDATE paises SET (.+) WHERE id = \?$/, (params, [, sets]) => actualizar('paises', sets, params)],
 
       // ----- comentarios -----
@@ -225,9 +284,16 @@ class BaseEnMemoria {
         t.reportes = t.reportes.filter(r => !iguales(r.comentario_id, id));
         return hecho(antes - t.comentarios.length);
       }],
-      [/^SELECT c\.\*, p\.nombre AS pais_nombre FROM comentarios c LEFT JOIN paises p ON p\.id = c\.pais_id ORDER BY c\.created_at DESC LIMIT \?$/, ([limite]) =>
-        filas([...t.comentarios].sort(masNuevo).slice(0, limite)
-          .map(c => ({ ...c, pais_nombre: t.paises.find(p => p.id === c.pais_id)?.nombre ?? null })))],
+      [/^SELECT c\.\*, p\.nombre AS pais_nombre FROM comentarios c LEFT JOIN paises p ON p\.id = c\.pais_id( WHERE c\.mensaje LIKE \? OR c\.usuario LIKE \? OR c\.ciudad LIKE \? OR p\.nombre LIKE \?)? ORDER BY c\.created_at DESC, c\.id DESC LIMIT \? OFFSET \?$/,
+        (params, [, conBusqueda]) => {
+          const patron = conBusqueda ? params[0] : null;
+          const [limite, desde] = params.slice(conBusqueda ? 4 : 0);
+          const lista = t.comentarios
+            .map(c => ({ ...c, pais_nombre: t.paises.find(p => p.id === c.pais_id)?.nombre ?? null }))
+            .filter(c => !patron || [c.mensaje, c.usuario, c.ciudad, c.pais_nombre].some(v => como(v, patron)))
+            .sort(masNuevoPorId);
+          return filas(lista.slice(desde, desde + limite));
+        }],
 
       // ----- reportes -----
       [/^INSERT INTO reportes \(id, comentario_id, usuario_id\) VALUES \(\?, \?, \?\)$/, ([id, comentarioId, usuarioId]) => {
@@ -298,6 +364,38 @@ class BaseEnMemoria {
       [/^SELECT DATE_FORMAT\(created_at, '%Y-%m'\) AS mes, COUNT\(\*\) AS n FROM (comentarios|usuarios) WHERE created_at >= \? GROUP BY mes$/,
         ([desde], [, tabla]) => porMes(t[tabla], desde)],
 
+      // ----- contadores de intentos (login y contacto) -----
+      [/^INSERT INTO limites \(clave, cuenta_id, cantidad, tope, vence\) VALUES \(\?, \?, 1, \?, \?\) ON DUPLICATE KEY UPDATE cantidad = IF\(vence <= \?, 1, cantidad \+ 1\), vence = IF\(vence <= \?, \?, vence\), tope = \?$/,
+        ([claveFila, cuentaId, tope, vence, ahora, , venceNuevo, topeNuevo]) => {
+          if (cuentaId !== null && cuentaId !== undefined && !porId('usuarios', cuentaId)) throw sinReferencia('fk_limites_usuario');
+          const fila = t.limites.find(l => iguales(l.clave, claveFila));
+          if (!fila) {
+            t.limites.push({ clave: claveFila, cuenta_id: cuentaId ?? null, cantidad: 1, tope, vence: new Date(vence) });
+            return hecho(1);
+          }
+          // Las dos columnas comparan contra el vencimiento que tenía la fila, como en MySQL.
+          const vencido = fila.vence <= new Date(ahora);
+          fila.cantidad = vencido ? 1 : fila.cantidad + 1;
+          fila.vence = vencido ? new Date(venceNuevo) : fila.vence;
+          fila.tope = topeNuevo;
+          return hecho(2);
+        }],
+      [/^SELECT cantidad, tope, vence FROM limites WHERE clave = \?$/, ([claveFila]) =>
+        filas(t.limites.filter(l => iguales(l.clave, claveFila)).map(({ cantidad, tope, vence }) => ({ cantidad, tope, vence })))],
+      [/^DELETE FROM limites WHERE clave = \?$/, ([claveFila]) => borrar('limites', l => iguales(l.clave, claveFila))],
+      [/^DELETE FROM limites WHERE cuenta_id = \?$/, ([id]) => borrar('limites', l => iguales(l.cuenta_id, id))],
+      [/^DELETE FROM limites WHERE vence < \?$/, ([fecha]) => borrar('limites', l => l.vence < new Date(fecha))],
+
+      // ----- mensajes del formulario de contacto -----
+      [/^INSERT INTO mensajes_contacto \(id, nombre, email, mensaje\) VALUES \(\?, \?, \?, \?\)$/, ([id, nombre, email, mensaje]) => {
+        t.mensajes_contacto.push({ id, nombre, email, mensaje, created_at: this.ahora() });
+        return hecho(1);
+      }],
+      [/^SELECT \* FROM mensajes_contacto ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?$/, ([limite, desde]) =>
+        filas([...t.mensajes_contacto].sort(masNuevoPorId).slice(desde, desde + limite))],
+      [/^SELECT \* FROM mensajes_contacto WHERE id = \?$/, ([id]) => filas([porId('mensajes_contacto', id)].filter(Boolean))],
+      [/^DELETE FROM mensajes_contacto WHERE id = \?$/, ([id]) => borrar('mensajes_contacto', m => iguales(m.id, id))],
+
       // ----- registro de acciones de los admins -----
       [/^INSERT INTO admin_registro \(id, usuario_id, usuario, accion, objetivo, detalle\) VALUES \(\?, \?, \?, \?, \?, \?\)$/,
         ([id, usuarioId, usuario, accion, objetivo, detalle]) => {
@@ -310,4 +408,4 @@ class BaseEnMemoria {
   }
 }
 
-module.exports = { BaseEnMemoria, iguales };
+module.exports = { BaseEnMemoria, iguales, como };

@@ -11,6 +11,15 @@ async function columnaExiste(pool, tabla, columna) {
   return Number(filas[0].n) > 0;
 }
 
+/** Cuántos decimales de segundo guarda una columna de fecha (0 = segundos enteros). */
+async function precisionDeFecha(pool, tabla, columna) {
+  const [filas] = await pool.query(
+    'SELECT DATETIME_PRECISION AS p FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+    [tabla, columna]
+  );
+  return Number(filas[0]?.p ?? 0);
+}
+
 async function asegurarEsquema(pool) {
   // Rol de cada cuenta. Todas arrancan como "usuario"; el admin se nombra con db/hacer-admin.js.
   if (!(await columnaExiste(pool, 'usuarios', 'rol'))) {
@@ -25,10 +34,15 @@ async function asegurarEsquema(pool) {
       accion VARCHAR(40) NOT NULL,
       objetivo VARCHAR(255) NOT NULL,
       detalle JSON NULL,
-      fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      fecha TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
       INDEX idx_admin_registro_fecha (fecha)
     ) CHARACTER SET utf8mb4
   `);
+  // La hora del registro va con microsegundos: con segundos enteros, dos acciones del mismo segundo (por
+  // ejemplo, editar un país y agregarle una ciudad en el mismo guardado) podían aparecer en cualquier orden.
+  if ((await precisionDeFecha(pool, 'admin_registro', 'fecha')) < 6) {
+    await pool.query('ALTER TABLE admin_registro MODIFY fecha TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)');
+  }
   // Reportes de comentarios: quién reportó qué comentario. El índice único deja un solo reporte por
   // usuario y comentario, y ON DELETE CASCADE borra los reportes cuando se borra el comentario o la cuenta.
   // Usa la misma colación que comentarios y usuarios, porque MySQL la exige igual en las claves foráneas.
@@ -42,6 +56,32 @@ async function asegurarEsquema(pool) {
       INDEX idx_reportes_usuario (usuario_id),
       CONSTRAINT fk_reportes_comentario FOREIGN KEY (comentario_id) REFERENCES comentarios (id) ON DELETE CASCADE,
       CONSTRAINT fk_reportes_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
+  // Contadores de intentos (login por cuenta y por IP, y formulario de contacto por IP). La clave dice qué
+  // se cuenta; las IP se guardan resumidas, nunca tal cual. cuenta_id sirve para desbloquear una cuenta
+  // desde el panel y se borra con la cuenta. "vence" es DATETIME para que MySQL no la cambie solo.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS limites (
+      clave VARCHAR(191) NOT NULL PRIMARY KEY,
+      cuenta_id CHAR(36) NULL,
+      cantidad INT NOT NULL,
+      tope INT NOT NULL,
+      vence DATETIME(3) NOT NULL,
+      INDEX idx_limites_cuenta (cuenta_id),
+      INDEX idx_limites_vence (vence),
+      CONSTRAINT fk_limites_usuario FOREIGN KEY (cuenta_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
+  // Mensajes del formulario de contacto, para leerlos desde el panel.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS mensajes_contacto (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      nombre VARCHAR(80) NOT NULL,
+      email VARCHAR(254) NOT NULL,
+      mensaje TEXT NOT NULL,
+      created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+      INDEX idx_mensajes_contacto_fecha (created_at)
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
   `);
 }

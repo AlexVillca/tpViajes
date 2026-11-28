@@ -6,12 +6,12 @@
 // ============================================================
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 // El servidor no arranca sin un secreto propio; para los tests alcanza uno inventado.
 process.env.JWT_SECRET = 'secreto-solo-para-los-tests-' + 'x'.repeat(40);
 const { app, pool } = require('../server');
+const { BaseEnMemoria } = require('./base-en-memoria');
 
 let servidor;
 let base;
@@ -99,18 +99,16 @@ test('registro: si lo que se repite es el nombre de usuario, el 409 lo indica en
 
 // ---------- Límite de intentos del login ----------
 
+// Los contadores de intentos se guardan en la base, así que el login usa la base en memoria completa
+// (db/test/base-en-memoria.js), que también responde las consultas de esos contadores.
 function baseConCuenta(cuenta) {
-  baseFalsa((sql, params) => {
-    if (sql.startsWith('SELECT * FROM usuarios WHERE LOWER(email) = ? OR LOWER(username) = ?')) {
-      const existe = params.includes(cuenta.email) || params.includes(cuenta.username);
-      return [existe ? [cuenta] : []];
-    }
-    throw new Error(`Consulta no prevista: ${sql}`);
-  });
+  const memoria = new BaseEnMemoria();
+  memoria.agregarUsuario(cuenta);
+  pool.query = (sql, params) => memoria.query(sql, params);
 }
 
 test('login: los intentos fallidos con el usuario y con el email suman al mismo contador de la cuenta', async () => {
-  const cuenta = { id: 'cuenta-1', username: 'viajera', email: 'viajera@mail.com', password: bcrypt.hashSync('clave-correcta', 4), rol: 'usuario' };
+  const cuenta = { id: 'cuenta-1', username: 'viajera', email: 'viajera@mail.com', password: 'clave-correcta', rol: 'usuario' };
   baseConCuenta(cuenta);
 
   for (let i = 0; i < 5; i++) {
@@ -126,7 +124,7 @@ test('login: los intentos fallidos con el usuario y con el email suman al mismo 
 });
 
 test('login: con una cuenta que no existe se cuenta por el texto escrito', async () => {
-  const cuenta = { id: 'cuenta-2', username: 'otra', email: 'otra@mail.com', password: bcrypt.hashSync('clave-correcta', 4), rol: 'usuario' };
+  const cuenta = { id: 'cuenta-2', username: 'otra', email: 'otra@mail.com', password: 'clave-correcta', rol: 'usuario' };
   baseConCuenta(cuenta);
 
   for (let i = 0; i < 10; i++) {
