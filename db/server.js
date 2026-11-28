@@ -136,6 +136,33 @@ function validarUsername(username) {
   return null;
 }
 
+// El email entra en la columna de la base (hasta 254 caracteres, el máximo que permite el estándar).
+const emailValido = (email) => typeof email === 'string' && email.length <= 254 && EMAIL_VALIDO.test(email);
+
+// Un comentario tiene que ser texto: el mínimo es el mismo que pide el formulario y el máximo evita
+// que un texto enorme haga fallar la base.
+const MAX_COMENTARIO = 1000;
+function validarMensaje(mensaje) {
+  if (typeof mensaje !== 'string') return 'El comentario tiene que ser un texto.';
+  const largo = mensaje.trim().length;
+  if (largo < 3 || largo > MAX_COMENTARIO) return `El comentario tiene que tener entre 3 y ${MAX_COMENTARIO} caracteres.`;
+  return null;
+}
+
+// La ciudad y el país de un comentario o una valoración: textos que entran en sus columnas de la base.
+const ciudadYPaisValidos = (ciudad, paisId) => textoCorto(ciudad, 160) && textoCorto(paisId, 36);
+
+// Los filtros que llegan por la URL (?ciudad=...) tienen que ser un texto: con ?ciudad=a&ciudad=b llegaría una lista.
+const filtroValido = (valor) => valor === undefined || typeof valor === 'string';
+
+/** Los últimos n meses como "AAAA-MM", del más viejo al actual (para los gráficos del panel). */
+function ultimosMeses(n, hoy = new Date()) {
+  return Array.from({ length: n }, (_, i) => {
+    const fecha = new Date(hoy.getFullYear(), hoy.getMonth() - (n - 1 - i), 1);
+    return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
 // Lee una cookie del encabezado sin dependencias extra.
 function leerCookies(req) {
   const cookies = {};
@@ -246,6 +273,7 @@ function campoDuplicado(error) {
   if (/uq_usuarios_username/.test(error.sqlMessage || '')) return 'username';
   return null;
 }
+const MENSAJE_EN_USO = { email: 'El email ya está en uso.', username: 'El nombre de usuario ya está en uso.' };
 
 // ---------- Middleware de autenticación ----------
 function requiereAuth(req, res, next) {
@@ -371,7 +399,7 @@ app.patch('/perfil', requiereAuth, h(async (req, res) => {
   }
 
   if (email !== undefined) {
-    if (!EMAIL_VALIDO.test(email)) return res.status(400).json({ error: 'El email no es válido.' });
+    if (!emailValido(email)) return res.status(400).json({ error: 'El email no es válido.' });
     if (await datoEnUso('email', email, req.usuario.id)) {
       return res.status(409).json({ error: 'El email ya está en uso.', campo: 'email' });
     }
@@ -384,7 +412,14 @@ app.patch('/perfil', requiereAuth, h(async (req, res) => {
 
   const nombreAnterior = usuario.username;
   const sets = Object.keys(cambios).map(c => `${c} = ?`).join(', ');
-  await pool.query(`UPDATE usuarios SET ${sets} WHERE id = ?`, [...Object.values(cambios), usuario.id]);
+  try {
+    await pool.query(`UPDATE usuarios SET ${sets} WHERE id = ?`, [...Object.values(cambios), usuario.id]);
+  } catch (error) {
+    // Dos personas eligieron el mismo dato a la vez: los dos pasaron el control y el índice único frenó al segundo.
+    const campo = campoDuplicado(error);
+    if (!campo) throw error;
+    return res.status(409).json({ error: MENSAJE_EN_USO[campo], campo });
+  }
 
   // Los comentarios guardan el nombre del autor: se actualizan para que no quede el nombre viejo.
   if (cambios.username && cambios.username !== nombreAnterior) {
@@ -428,7 +463,7 @@ app.post('/usuarios', h(async (req, res) => {
 
   const errorUsername = validarUsername(username);
   if (errorUsername) return res.status(400).json({ error: errorUsername });
-  if (typeof email !== 'string' || email.length > 254 || !EMAIL_VALIDO.test(email)) {
+  if (!emailValido(email)) {
     return res.status(400).json({ error: 'El email no es válido.' });
   }
   const errorPassword = validarPassword(password);
@@ -449,8 +484,7 @@ app.post('/usuarios', h(async (req, res) => {
   } catch (error) {
     const campo = campoDuplicado(error);
     if (!campo) throw error;
-    const mensaje = campo === 'email' ? 'El email ya está en uso.' : 'El nombre de usuario ya está en uso.';
-    return res.status(409).json({ error: mensaje, campo });
+    return res.status(409).json({ error: MENSAJE_EN_USO[campo], campo });
   }
   const creado = await usuarioPorId(id);
   return res.status(201).json(usuarioPublico(creado));
@@ -521,6 +555,9 @@ app.get('/paises', h(async (req, res) => {
 // con el mismo nombre en países distintos.
 app.get('/comentarios', h(async (req, res) => {
   const { ciudad, paisId } = req.query;
+  if (!filtroValido(ciudad) || !filtroValido(paisId)) {
+    return res.status(400).json({ error: 'La ciudad y el país tienen que ser un texto.' });
+  }
   let sql = 'SELECT * FROM comentarios';
   const cond = [];
   const params = [];
@@ -538,13 +575,36 @@ app.post('/comentarios', requiereAuth, h(async (req, res) => {
   if (!mensaje || !ciudad || !paisId) {
     return res.status(400).json({ error: 'Faltan el mensaje, la ciudad o el país.' });
   }
+  if (!ciudadYPaisValidos(ciudad, paisId)) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
+  const errorMensaje = validarMensaje(mensaje);
+  if (errorMensaje) return res.status(400).json({ error: errorMensaje });
   const id = nuevoId();
   await pool.query(
     'INSERT INTO comentarios (id, pais_id, ciudad, usuario_id, usuario, mensaje) VALUES (?, ?, ?, ?, ?, ?)',
-    [id, paisId, ciudad, req.usuario.id, req.usuario.username, mensaje]
+    [id, paisId, ciudad, req.usuario.id, req.usuario.username, mensaje.trim()]
   );
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [id]);
   return res.status(201).json(comentarioPublico(filas[0]));
+}));
+
+// Reportar un comentario ajeno para que lo revise un admin. Cada usuario lo puede reportar una sola vez.
+app.post('/comentarios/:id/reportes', requiereAuth, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
+  const comentario = filas[0];
+  if (!comentario) return res.status(404).json({ error: 'Comentario no encontrado.' });
+  if (mismoId(comentario.usuario_id, req.usuario.id)) {
+    return res.status(400).json({ error: 'No podés reportar tu propio comentario.' });
+  }
+  try {
+    await pool.query('INSERT INTO reportes (id, comentario_id, usuario_id) VALUES (?, ?, ?)', [nuevoId(), comentario.id, req.usuario.id]);
+  } catch (error) {
+    // Ya lo había reportado (o llegaron dos pedidos a la vez): el índice único deja uno solo.
+    if (error?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ya reportaste este comentario.' });
+    // El comentario se borró entre la consulta y el reporte.
+    if (error?.code === 'ER_NO_REFERENCED_ROW_2') return res.status(404).json({ error: 'Comentario no encontrado.' });
+    throw error;
+  }
+  return res.status(201).json({ ok: true });
 }));
 
 // Solo el autor puede editar o borrar su comentario.
@@ -557,7 +617,9 @@ app.patch('/comentarios/:id', requiereAuth, h(async (req, res) => {
   }
   const { mensaje } = req.body || {};
   if (mensaje === undefined) return res.status(400).json({ error: 'Falta el mensaje.' });
-  await pool.query('UPDATE comentarios SET mensaje = ? WHERE id = ?', [mensaje, req.params.id]);
+  const errorMensaje = validarMensaje(mensaje);
+  if (errorMensaje) return res.status(400).json({ error: errorMensaje });
+  await pool.query('UPDATE comentarios SET mensaje = ? WHERE id = ?', [mensaje.trim(), req.params.id]);
   const [actualizado] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
   return res.json(comentarioPublico(actualizado[0]));
 }));
@@ -578,6 +640,9 @@ app.delete('/comentarios/:id', requiereAuth, h(async (req, res) => {
 // ============================================================
 app.get('/valoraciones', h(async (req, res) => {
   const { ciudad, paisId } = req.query;
+  if (!filtroValido(ciudad) || !filtroValido(paisId)) {
+    return res.status(400).json({ error: 'La ciudad y el país tienen que ser un texto.' });
+  }
   let sql = 'SELECT * FROM valoraciones';
   const cond = [];
   const params = [];
@@ -602,18 +667,26 @@ app.post('/valoraciones', requiereAuth, h(async (req, res) => {
   if (!ciudad || !paisId) {
     return res.status(400).json({ error: 'Falta la ciudad o el país.' });
   }
-  const [existentes] = await pool.query(
+  if (!ciudadYPaisValidos(ciudad, paisId)) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
+  const buscarExistente = async () => (await pool.query(
     'SELECT id FROM valoraciones WHERE ciudad = ? AND pais_id = ? AND usuario_id = ? LIMIT 1',
     [ciudad, paisId, req.usuario.id]
-  );
-  if (existentes.length) {
-    return res.status(409).json({ error: 'Ya valoraste esta ciudad.', id: existentes[0].id });
+  ))[0][0];
+  const existente = await buscarExistente();
+  if (existente) {
+    return res.status(409).json({ error: 'Ya valoraste esta ciudad.', id: existente.id });
   }
   const id = nuevoId();
-  await pool.query(
-    'INSERT INTO valoraciones (id, pais_id, ciudad, usuario_id, puntaje) VALUES (?, ?, ?, ?, ?)',
-    [id, paisId, ciudad, req.usuario.id, puntaje]
-  );
+  try {
+    await pool.query(
+      'INSERT INTO valoraciones (id, pais_id, ciudad, usuario_id, puntaje) VALUES (?, ?, ?, ?, ?)',
+      [id, paisId, ciudad, req.usuario.id, puntaje]
+    );
+  } catch (error) {
+    // Doble clic: los dos pedidos pasaron el control y el índice único de la base frenó al segundo.
+    if (error?.code !== 'ER_DUP_ENTRY') throw error;
+    return res.status(409).json({ error: 'Ya valoraste esta ciudad.', id: (await buscarExistente())?.id });
+  }
   const [filas] = await pool.query('SELECT * FROM valoraciones WHERE id = ?', [id]);
   return res.status(201).json(valoracionPublica(filas[0]));
 }));
@@ -669,6 +742,10 @@ const urlSegura = (valor) => valor === undefined || valor === null || valor === 
 // Objeto chico de un nivel (la visa o la dirección traducida): solo textos, números o sí/no.
 const objetoSimple = (valor) => valor !== null && typeof valor === 'object' && !Array.isArray(valor) &&
   Object.values(valor).every(v => v === null || ['boolean', 'number'].includes(typeof v) || (typeof v === 'string' && v.length <= 1000));
+
+// La visa de un país: si hace falta (sí/no) y una descripción. Puede traer otros datos simples (por ejemplo, el costo).
+const visaValida = (visa) => visa === null ||
+  (objetoSimple(visa) && typeof visa.necesaria === 'boolean' && textoOpcional(visa.descripcion, 3000));
 
 // Las traducciones al inglés (campo "en") solo pueden tener los campos conocidos, con textos acotados.
 function enValido(en, campos, maximo) {
@@ -726,7 +803,9 @@ app.get('/admin/resumen', requiereAdmin, h(async (req, res) => {
     comentarios: await contar('SELECT COUNT(*) AS n FROM comentarios'),
     valoraciones: await contar('SELECT COUNT(*) AS n FROM valoraciones'),
     paises: await contar('SELECT COUNT(*) AS n FROM paises'),
-    paisesOcultos: await contar('SELECT COUNT(*) AS n FROM paises WHERE visible = 0')
+    paisesOcultos: await contar('SELECT COUNT(*) AS n FROM paises WHERE visible = 0'),
+    // Comentarios con al menos un reporte sin revisar.
+    reportes: await contar('SELECT COUNT(DISTINCT comentario_id) AS n FROM reportes')
   });
 }));
 
@@ -758,10 +837,17 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
     if (!enValido(body.en, [...Object.keys(TEXTOS_PAIS), 'visa'], 3000)) return res.status(400).json({ error: 'La traducción del país no tiene el formato esperado.' });
     cambios.en = JSON.stringify(body.en);
   }
+  if (body.visa !== undefined) {
+    if (!visaValida(body.visa)) return res.status(400).json({ error: 'La visa tiene que indicar si es necesaria (sí/no) y una descripción.' });
+    cambios.visa = body.visa === null ? null : JSON.stringify(body.visa);
+  }
+  let ciudadesNuevas = [];
   if (body.ciudades !== undefined) {
     const error = validarCiudades(body.ciudades);
     if (error) return res.status(400).json({ error });
     cambios.ciudades = JSON.stringify(body.ciudades);
+    const anteriores = new Set((parseJson(pais.ciudades, []) || []).map(c => c.nombre));
+    ciudadesNuevas = body.ciudades.map(c => c.nombre).filter(nombre => !anteriores.has(nombre));
   }
   if (Object.keys(cambios).length === 0) return res.status(400).json({ error: 'No hay cambios para guardar.' });
 
@@ -770,6 +856,10 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
   // En el registro se guardan los campos que cambiaron (las ciudades, solo cuántas quedaron).
   const detalle = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, k === 'ciudades' ? `${v.length} ciudades` : v]));
   await registrarAccion(req, body.visible !== undefined && Object.keys(body).length === 1 ? (body.visible ? 'mostrar_pais' : 'ocultar_pais') : 'editar_pais', pais.nombre, detalle);
+  // Cada ciudad agregada queda además como una acción propia, para encontrarla fácil en el registro.
+  for (const nombre of ciudadesNuevas) {
+    await registrarAccion(req, 'agregar_ciudad', `${nombre} (${pais.nombre})`);
+  }
 
   const [actualizado] = await pool.query('SELECT * FROM paises WHERE id = ?', [req.params.id]);
   return res.json(paisPublico(actualizado[0]));
@@ -790,9 +880,126 @@ app.delete('/admin/comentarios/:id', requiereAdmin, h(async (req, res) => {
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
   const comentario = filas[0];
   if (!comentario) return res.status(404).json({ error: 'Comentario no encontrado.' });
+  // Sus reportes se borran solos: la tabla de reportes tiene ON DELETE CASCADE.
   await pool.query('DELETE FROM comentarios WHERE id = ?', [req.params.id]);
   await registrarAccion(req, 'borrar_comentario', `${comentario.usuario} en ${comentario.ciudad}`, { mensaje: comentario.mensaje });
   return res.status(204).end();
+}));
+
+// Comentarios reportados por los usuarios: los más reportados primero.
+app.get('/admin/reportes', requiereAdmin, h(async (req, res) => {
+  const [filas] = await pool.query(
+    `SELECT c.*, p.nombre AS pais_nombre, r.total, r.ultimo
+       FROM (SELECT comentario_id, COUNT(*) AS total, MAX(created_at) AS ultimo FROM reportes GROUP BY comentario_id) r
+       JOIN comentarios c ON c.id = r.comentario_id
+       LEFT JOIN paises p ON p.id = c.pais_id
+      ORDER BY r.total DESC, r.ultimo DESC`
+  );
+  return res.json(filas.map(f => ({
+    ...comentarioPublico(f), pais: f.pais_nombre, fecha: f.created_at, reportes: Number(f.total), ultimoReporte: f.ultimo
+  })));
+}));
+
+// Descartar los reportes de un comentario: el comentario sigue publicado y sus reportes se borran.
+app.delete('/admin/reportes/:comentarioId', requiereAdmin, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.comentarioId]);
+  const comentario = filas[0];
+  if (!comentario) return res.status(404).json({ error: 'Comentario no encontrado.' });
+  const [resultado] = await pool.query('DELETE FROM reportes WHERE comentario_id = ?', [comentario.id]);
+  if (!resultado.affectedRows) return res.status(404).json({ error: 'Ese comentario no tiene reportes.' });
+  await registrarAccion(req, 'descartar_reportes', `${comentario.usuario} en ${comentario.ciudad}`,
+    { reportes: resultado.affectedRows, mensaje: comentario.mensaje });
+  return res.status(204).end();
+}));
+
+// Cuentas, sin datos sensibles (ni email ni contraseña): rol, alta, actividad y si están frenadas
+// por el límite de intentos de login. El rol no se cambia desde acá: solo con db/hacer-admin.js.
+app.get('/admin/usuarios', requiereAdmin, h(async (req, res) => {
+  const [filas] = await pool.query(
+    `SELECT u.id, u.username, u.rol, u.mejor_puntaje, u.created_at,
+            (SELECT COUNT(*) FROM comentarios c WHERE c.usuario_id = u.id) AS comentarios,
+            (SELECT COUNT(*) FROM valoraciones v WHERE v.usuario_id = u.id) AS valoraciones
+       FROM usuarios u ORDER BY u.created_at DESC`
+  );
+  return res.json(filas.map(f => ({
+    id: f.id,
+    username: f.username,
+    rol: f.rol === 'admin' ? 'admin' : 'usuario',
+    alta: f.created_at,
+    mejorPuntaje: f.mejor_puntaje,
+    comentarios: Number(f.comentarios),
+    valoraciones: Number(f.valoraciones),
+    bloqueoSegundos: segundosDeBloqueo(`cuenta:${f.id}`)
+  })));
+}));
+
+// Desbloquea una cuenta frenada por el límite de intentos: borra su contador de fallos.
+// El contador vive en la memoria del proceso, así que esto vale para el servidor que atiende el pedido.
+app.delete('/admin/usuarios/:id/bloqueo', requiereAdmin, h(async (req, res) => {
+  const usuario = await usuarioPorId(req.params.id);
+  if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado.' });
+  if (intentosFallidos.delete(`cuenta:${usuario.id}`)) {
+    await registrarAccion(req, 'desbloquear_usuario', usuario.username);
+  }
+  return res.status(204).end();
+}));
+
+// Datos de los gráficos del panel.
+app.get('/admin/estadisticas', requiereAdmin, h(async (req, res) => {
+  const [paises] = await pool.query('SELECT id, nombre, codigo FROM paises');
+  const paisPorCodigo = new Map(paises.map(p => [p.codigo, p]));
+  const paisPorId = new Map(paises.map(p => [p.id, p]));
+
+  // Ciudades más guardadas: en cuántas cuentas aparece en al menos una lista (una vez por cuenta).
+  const [cuentas] = await pool.query('SELECT listas_favs FROM usuarios');
+  const guardadas = new Map();
+  for (const cuenta of cuentas) {
+    const ciudadesDeLaCuenta = new Set();
+    for (const lista of parseJson(cuenta.listas_favs, []) || []) {
+      for (const ciudad of lista?.listaCiudades || []) {
+        if (typeof ciudad?.nombre === 'string') ciudadesDeLaCuenta.add(JSON.stringify([ciudad.codigoPais, ciudad.nombre]));
+      }
+    }
+    for (const clave of ciudadesDeLaCuenta) guardadas.set(clave, (guardadas.get(clave) || 0) + 1);
+  }
+  const ciudadesMasGuardadas = [...guardadas].map(([clave, total]) => {
+    const [codigo, ciudad] = JSON.parse(clave);
+    const pais = paisPorCodigo.get(codigo);
+    return { ciudad, paisId: pais?.id ?? null, pais: pais?.nombre ?? codigo, cuentas: total };
+  }).sort((a, b) => b.cuentas - a.cuentas || a.ciudad.localeCompare(b.ciudad, 'es')).slice(0, 10);
+
+  // Mejor valoradas: promedio de puntaje y cuántos votos tiene cada una.
+  const [valoradas] = await pool.query(
+    `SELECT pais_id, ciudad, AVG(puntaje) AS promedio, COUNT(*) AS votos
+       FROM valoraciones GROUP BY pais_id, ciudad
+      ORDER BY promedio DESC, votos DESC, ciudad ASC LIMIT 10`
+  );
+  const ciudadesMejorValoradas = valoradas.map(f => ({
+    ciudad: f.ciudad,
+    paisId: f.pais_id,
+    pais: paisPorId.get(f.pais_id)?.nombre ?? f.pais_id,
+    promedio: Math.round(Number(f.promedio) * 10) / 10,
+    votos: Number(f.votos)
+  }));
+
+  // Comentarios y registros de los últimos 12 meses, incluidos los meses sin movimiento.
+  const meses = ultimosMeses(12);
+  const porMes = async (tabla) => {
+    // tabla sale de esta misma función (comentarios o usuarios); nunca viene del pedido.
+    const [filas] = await pool.query(
+      `SELECT DATE_FORMAT(created_at, '%Y-%m') AS mes, COUNT(*) AS n FROM ${tabla} WHERE created_at >= ? GROUP BY mes`,
+      [`${meses[0]}-01`]
+    );
+    const cantidades = new Map(filas.map(f => [f.mes, Number(f.n)]));
+    return meses.map(mes => ({ mes, cantidad: cantidades.get(mes) || 0 }));
+  };
+
+  return res.json({
+    ciudadesMasGuardadas,
+    ciudadesMejorValoradas,
+    comentariosPorMes: await porMes('comentarios'),
+    registrosPorMes: await porMes('usuarios')
+  });
 }));
 
 // Últimas acciones de los admins.
@@ -810,6 +1017,8 @@ app.use((err, req, res, next) => {
   // JSON mal formado o demasiado grande: es un error del pedido, no del servidor.
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'El cuerpo del pedido no es un JSON válido.' });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'El pedido es demasiado grande.' });
+  // Otros errores del pedido que detecta Express, como una dirección mal codificada (/comentarios/%zz).
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'El pedido no es válido.' });
   console.error('Error no controlado:', err);
   res.status(500).json({ error: 'Error interno del servidor.' });
 });
@@ -831,4 +1040,15 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, pool };
+module.exports = {
+  app,
+  pool,
+  // Funciones que no dependen de la base ni de la red: se exportan para los tests unitarios.
+  internas: {
+    normalizar, parseJson, validarPassword, validarUsername, emailValido, validarMensaje, ciudadYPaisValidos,
+    filtroValido, limpiarListasFavs, leerCookies, leerToken, campoDuplicado, puntajeValido, textoOpcional,
+    urlSegura, objetoSimple, visaValida, enValido, validarCiudades, ultimosMeses, datosSesion, usuarioPublico,
+    comentarioPublico, valoracionPublica, paisPublico, segundosDeBloqueo, registrarFallo, intentosFallidos,
+    MAX_FALLOS, VENTANA_MS, MAX_COMENTARIO, COOKIE_NOMBRE
+  }
+};

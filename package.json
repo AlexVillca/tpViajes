@@ -10,7 +10,9 @@
     "test": "ng test",
     "test:ci": "ng test --no-watch --no-progress --browsers=ChromeHeadlessCI",
     "backend": "node db/server.js",
-    "test:backend": "node --test db/test/server.test.js",
+    "test:backend": "node --test db/test/*.test.js",
+    "test:backend:mysql": "node --test db/test/mysql/*.test.js",
+    "test:backend:cobertura": "node --test --experimental-test-coverage db/test/*.test.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down"
   },

@@ -29,6 +29,21 @@ async function asegurarEsquema(pool) {
       INDEX idx_admin_registro_fecha (fecha)
     ) CHARACTER SET utf8mb4
   `);
+  // Reportes de comentarios: quién reportó qué comentario. El índice único deja un solo reporte por
+  // usuario y comentario, y ON DELETE CASCADE borra los reportes cuando se borra el comentario o la cuenta.
+  // Usa la misma colación que comentarios y usuarios, porque MySQL la exige igual en las claves foráneas.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS reportes (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      comentario_id CHAR(36) NOT NULL,
+      usuario_id CHAR(36) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_reporte (comentario_id, usuario_id),
+      INDEX idx_reportes_usuario (usuario_id),
+      CONSTRAINT fk_reportes_comentario FOREIGN KEY (comentario_id) REFERENCES comentarios (id) ON DELETE CASCADE,
+      CONSTRAINT fk_reportes_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
 }
 
 module.exports = { asegurarEsquema };
