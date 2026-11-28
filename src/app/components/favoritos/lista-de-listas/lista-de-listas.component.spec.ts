@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { ListaDeListasComponent } from './lista-de-listas.component';
 import { UsuariosService } from '../../../core/service/usuarios.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
@@ -60,5 +60,26 @@ describe('ListaDeListasComponent - video decorativo', () => {
     expect(router.navigate).toHaveBeenCalledTimes(2);
     fixture.nativeElement.querySelector('main button').click();
     expect(location.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ListaDeListasComponent - suscripción a la sesión', () => {
+  it('al salir de la página deja de escuchar la sesión: un cambio de sesión ya no vuelve a pedir las listas', () => {
+    const sesion$ = new BehaviorSubject<string | null>('usuario');
+    const obtenerListasFav = jasmine.createSpy('obtenerListasFav').and.returnValue(of([]));
+    TestBed.configureTestingModule({
+      imports: [ListaDeListasComponent],
+      providers: [proveerTraducciones(), provideRouter([]),
+        { provide: IdUsuarioService, useValue: { id$: sesion$ } },
+        { provide: UsuariosService, useValue: { obtenerListasFav } },
+        { provide: PaisesService, useValue: { getPaises: () => of([]) } }]
+    });
+    const fixture = TestBed.createComponent(ListaDeListasComponent);
+    fixture.detectChanges();
+    expect(obtenerListasFav).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    sesion$.next('usuario');
+    expect(obtenerListasFav).toHaveBeenCalledTimes(1);
+    expect(sesion$.observed).toBeFalse();
   });
 });

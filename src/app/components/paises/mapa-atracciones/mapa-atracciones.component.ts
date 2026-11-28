@@ -3,10 +3,12 @@ import * as L from 'leaflet';
 import { Subscription } from 'rxjs';
 import { Atraccion } from '../../../models/interface/pais.interface';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
+import { escaparHtml } from '../../../core/utils/html.util';
 
 /**
  * Mapa de las atracciones de una ciudad: un pin numerado por atracción, en el mismo orden que las
- * tarjetas. Al tocar un pin emite el índice (la página lo usa para llevar a la tarjeta).
+ * tarjetas. Al tocar un pin (o al apretar Enter o Espacio con el foco en él) emite el índice: la página
+ * lo usa para llevar a la tarjeta.
  */
 @Component({
   selector: 'app-mapa-atracciones',
@@ -71,9 +73,16 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
         iconSize: [30, 30],
         iconAnchor: [15, 15]
       });
+      // Leaflet arma el tooltip como HTML: el nombre se escapa para que se muestre como texto.
       L.marker(coord, { icon: icono, title: this.idioma.dato(atraccion, 'nombre') })
-        .bindTooltip(`${indice + 1}. ${this.idioma.dato(atraccion, 'nombre')}`, { direction: 'top', className: 'tooltip-pais', offset: [0, -12] })
+        .bindTooltip(escaparHtml(`${indice + 1}. ${this.idioma.dato(atraccion, 'nombre')}`), { direction: 'top', className: 'tooltip-pais', offset: [0, -12] })
         .on('click', () => this.seleccionar.emit(indice))
+        // Con teclado, Leaflet no convierte Enter en un clic: avisa un "keydown" sobre el pin.
+        .on('keydown', (evento: L.LeafletKeyboardEvent) => {
+          if (evento.originalEvent.key !== 'Enter' && evento.originalEvent.key !== ' ') return;
+          evento.originalEvent.preventDefault();
+          this.seleccionar.emit(indice);
+        })
         .addTo(this.capa!);
     });
   }

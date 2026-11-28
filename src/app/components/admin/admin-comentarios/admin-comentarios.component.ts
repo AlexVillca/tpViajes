@@ -1,13 +1,18 @@
-import { Component, EventEmitter, inject, OnInit, Output } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, inject, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, distinctUntilChanged, Subject, Subscription } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
-import { AdminService, ComentarioAdmin } from '../../../core/service/admin.service';
+import { AdminService, ComentarioAdmin, TAMANIO_PAGINA_ADMIN } from '../../../core/service/admin.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { FechaPipe } from '../../../core/i18n/idioma.pipes';
 import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-confirmar.component';
 
-/** Moderación: todos los comentarios (los más nuevos primero), con filtro por texto y borrado con confirmación. */
+/**
+ * Moderación: los comentarios de a páginas (los más nuevos primero), con búsqueda y borrado con
+ * confirmación. La búsqueda la hace el servidor, así encuentra también los que todavía no se cargaron.
+ */
 @Component({
   selector: 'app-admin-comentarios',
   standalone: true,
@@ -17,25 +22,53 @@ import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-con
 export class AdminComentariosComponent implements OnInit {
   private readonly admin = inject(AdminService);
   private readonly feedback = inject(FeedbackService);
+  private readonly destroyRef = inject(DestroyRef);
   @Output() cambio = new EventEmitter<void>();
 
   comentarios: ComentarioAdmin[] = [];
   cargando = true;
+  cargandoMas = false;
+  /** La última página llegó completa: puede haber más en el servidor. */
+  hayMas = false;
   error = '';
   filtro = '';
   aBorrar: ComentarioAdmin | null = null;
 
+  /** Cada tecla en el buscador pasa por acá; se busca cuando se deja de escribir un momento. */
+  readonly busqueda = new Subject<string>();
+  private pedido?: Subscription;
+
   ngOnInit(): void {
-    this.admin.getComentarios().subscribe({
-      next: lista => { this.comentarios = lista; this.cargando = false; },
-      error: (e: Error) => { this.error = e.message; this.cargando = false; }
-    });
+    this.busqueda.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.cargar());
+    this.cargar();
   }
 
-  get visibles(): ComentarioAdmin[] {
-    const f = this.filtro.trim().toLowerCase();
-    if (!f) return this.comentarios;
-    return this.comentarios.filter(c => [c.mensaje, c.usuario, c.ciudad, c.pais ?? ''].some(t => t.toLowerCase().includes(f)));
+  /** Pide la primera página con la búsqueda actual o, con "mas", la siguiente. */
+  cargar(mas = false): void {
+    this.pedido?.unsubscribe();
+    if (mas) {
+      this.cargandoMas = true;
+    } else {
+      this.cargando = true;
+      this.error = '';
+    }
+    const desde = mas ? this.comentarios.length : 0;
+    this.pedido = this.admin.getComentarios({ desde, q: this.filtro }).subscribe({
+      next: lista => {
+        // Si mientras tanto llegó un comentario nuevo, la página puede repetir alguno: se saltean los repetidos.
+        const yaEstan = new Set(this.comentarios.map(c => c.id));
+        this.comentarios = mas ? [...this.comentarios, ...lista.filter(c => !yaEstan.has(c.id))] : lista;
+        this.hayMas = lista.length === TAMANIO_PAGINA_ADMIN;
+        this.cargando = false;
+        this.cargandoMas = false;
+      },
+      error: (e: Error) => {
+        if (mas) this.feedback.error(e.message);
+        else this.error = e.message;
+        this.cargando = false;
+        this.cargandoMas = false;
+      }
+    });
   }
 
   borrar(): void {

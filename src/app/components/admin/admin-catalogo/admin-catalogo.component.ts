@@ -267,11 +267,25 @@ export class AdminCatalogoComponent implements OnInit {
     this.atraccionABorrar = null;
   }
 
-  /** Las coordenadas se editan como texto y se guardan como número (o se quitan si quedan vacías). */
-  setCoordenada(a: Atraccion, campo: 'latitud' | 'longitud', valor: string): void {
-    const numero = valor === '' ? NaN : Number(valor);
-    a.ubicacion = { direccion: a.ubicacion?.direccion ?? '', latitud: a.ubicacion?.latitud ?? 0, longitud: a.ubicacion?.longitud ?? 0 };
-    a.ubicacion[campo] = Number.isFinite(numero) ? numero : 0;
+  /**
+   * Las coordenadas se editan como texto y se guardan como número; se acepta la coma decimal ("41,89").
+   * Si un campo queda vacío (o no es un número) queda sin valor: con las dos vacías, la atracción no
+   * aparece en el mapa. Antes se guardaba 0, y el pin terminaba en el océano, frente a África.
+   */
+  setCoordenada(a: Atraccion, campo: 'latitud' | 'longitud', valor: string | number | null): void {
+    const texto = String(valor ?? '').trim().replace(',', '.');
+    const numero = texto === '' ? NaN : Number(texto);
+    a.ubicacion = { direccion: a.ubicacion?.direccion ?? '', latitud: a.ubicacion?.latitud ?? null, longitud: a.ubicacion?.longitud ?? null };
+    a.ubicacion[campo] = Number.isFinite(numero) ? numero : null;
+  }
+
+  /**
+   * Al cambiar el link de una foto, el crédito que tenía (autor, licencia y link al original) era de la foto
+   * anterior: se borra para no atribuirle la nueva a otra persona.
+   */
+  quitarCredito(a: Atraccion): void {
+    delete a.fuenteImagen;
+    delete a.creditoImagen;
   }
 
   claveImagen(paisId: string | undefined, ciudad: string, atraccion: number): string {

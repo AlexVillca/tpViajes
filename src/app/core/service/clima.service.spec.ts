@@ -72,4 +72,20 @@ describe('ClimaService', () => {
 
     expect(error?.message).toBe('mensajes.ubicacionNoEncontrada');
   });
+
+  it('la zona horaria de una ciudad sale del resultado de ese país, nunca de otro', () => {
+    const zonas: (string | null)[] = [];
+    service.zonaHorariaDe('Santiago', 'CL').subscribe(z => zonas.push(z));
+    httpMock.expectOne(r => r.url.startsWith(environment.geocodingApiUrl)).flush({
+      results: [
+        { name: 'Santiago de Compostela', latitude: 42.8, longitude: -8.5, country_code: 'ES', timezone: 'Europe/Madrid' },
+        { name: 'Santiago', latitude: -33.4, longitude: -70.6, country_code: 'CL', timezone: 'America/Santiago' }
+      ]
+    });
+    service.zonaHorariaDe('Santiago', 'AR').subscribe(z => zonas.push(z));
+    httpMock.expectOne(r => r.url.startsWith(environment.geocodingApiUrl)).flush({
+      results: [{ name: 'Santiago', latitude: -33.4, longitude: -70.6, country_code: 'CL', timezone: 'America/Santiago' }]
+    });
+    expect(zonas).toEqual(['America/Santiago', null]);
+  });
 });

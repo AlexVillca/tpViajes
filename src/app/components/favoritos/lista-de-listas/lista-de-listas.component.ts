@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UsuariosService } from '../../../core/service/usuarios.service';
 import { ListaFav } from '../../../models/interface/usuario.interface';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
@@ -27,6 +28,7 @@ export class ListaDeListasComponent implements OnInit {
   router = inject(Router);
   paisesService = inject(PaisesService);
   locationService = inject(Location);
+  private destroyRef = inject(DestroyRef);
 
   listas: ImagenesLista[] = [];
   cargando = false;
@@ -36,7 +38,8 @@ export class ListaDeListasComponent implements OnInit {
     this.cargando = true;
     this.errorCarga = '';
 
-    this.ids.id$.subscribe(
+    // Se corta al salir de la página: si no, cada cambio de sesión volvía a pedir las listas y los países.
+    this.ids.id$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(
       {
         next: (idObtenido) => {
           if (idObtenido) {

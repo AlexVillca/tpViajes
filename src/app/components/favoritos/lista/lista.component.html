@@ -31,6 +31,11 @@
           [titulo]="tituloCiudad(l)"
           (click) ="accederCiudad(l.ciudad)"
           (borrar)="eliminarDeLaLista(l.ciudad)"
+          role="button"
+          tabindex="0"
+          (keydown.enter)="abrirConTeclado($event, l.ciudad)"
+          (keydown.space)="abrirConTeclado($event, l.ciudad)"
+          [attr.aria-label]="'favoritos.abrirCiudad' | translate: { nombre: tituloCiudad(l) }"
         ></app-card>
       }
 

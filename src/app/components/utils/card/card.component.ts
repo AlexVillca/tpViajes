@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { imagenPorDefecto } from '../../../core/utils/imagen.util';
 
@@ -8,7 +8,7 @@ import { imagenPorDefecto } from '../../../core/utils/imagen.util';
   imports: [TranslatePipe],
   templateUrl: './card.component.html'
 })
-export class CardComponent {
+export class CardComponent implements OnDestroy {
   @Input() titulo:string = "";
   @Input() arregloImagenes:string[] = [];
   /** Muestra el botón para quitar el elemento (por ejemplo, una ciudad de una lista). */
@@ -27,7 +27,8 @@ export class CardComponent {
   }
 
   iniciarCarrusel() {
-    if(this.arregloImagenes.length == 1){
+    // Con una imagen o ninguna no hay nada que pasar (con ninguna, el índice daría NaN).
+    if(this.arregloImagenes.length <= 1){
       return
     }
     this.girando = true;
@@ -41,8 +42,14 @@ export class CardComponent {
   detenerCarrusel() {
     clearInterval(this.intervalo);
     this.index = 0;
-    this.imagenActual = this.arregloImagenes[0];
+    this.imagenActual = this.arregloImagenes[0] ?? 'assets/imagennodisponible.png';
     this.girando = false;
+  }
+
+  // Si la tarjeta desaparece con el mouse encima (por ejemplo, porque se hizo clic y se cambió de página),
+  // nunca llega el "mouseleave": sin esto, el intervalo seguiría corriendo.
+  ngOnDestroy(): void {
+    clearInterval(this.intervalo);
   }
 
   setImagenError = imagenPorDefecto;

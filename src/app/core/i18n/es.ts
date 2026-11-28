@@ -89,7 +89,8 @@ export const es = {
     mensajePlaceholder: 'Escribe tu mensaje aquí...',
     mensajeRequerido: 'El mensaje es obligatorio',
     mensajeMinimo: 'El mensaje debe tener al menos 10 caracteres',
-    enviar: 'Enviar'
+    enviar: 'Enviar',
+    enviando: 'Enviando…'
   },
   login: {
     titulo: 'Inicia sesión aquí',
@@ -264,6 +265,7 @@ export const es = {
     monedas: 'Monedas',
     zonaHoraria: 'Zona horaria',
     horaLocal: 'Hora local',
+    horaEn: 'Hora en {{ciudad}}',
     mismaHora: 'misma hora que vos',
     diferencia: '{{horas}} h respecto a tu hora',
     limitrofes: 'Países limítrofes',
@@ -307,6 +309,7 @@ export const es = {
     cargando: 'Cargando tus listas...',
     sinListas: 'Aún no tenés listas guardadas.',
     abrirLista: 'Abrir lista {{nombre}}',
+    abrirCiudad: 'Abrir {{nombre}}',
     cargandoCiudades: 'Cargando ciudades guardadas...',
     listaVacia: 'Esta lista aún no tiene ciudades guardadas.',
     nombreExistente: 'Nombre de lista existente',
@@ -370,13 +373,17 @@ export const es = {
   },
   admin: {
     titulo: 'Panel de administración',
-    subtitulo: 'Catálogo, moderación, usuarios, gráficos y registro de cambios.',
+    subtitulo: 'Catálogo, moderación, usuarios, mensajes, gráficos y registro de cambios.',
     cargando: 'Cargando...',
+    verMas: 'Ver más',
+    mostrando: 'Mostrando {{n}} (hay más)',
+    confirmarSalir: 'Hay cambios sin guardar en {{pais}}. ¿Descartarlos y seguir?',
     pestanias: {
       catalogo: 'Catálogo',
       comentarios: 'Comentarios',
       reportes: 'Reportes',
       usuarios: 'Usuarios',
+      mensajes: 'Mensajes',
       estadisticas: 'Estadísticas',
       registro: 'Registro'
     },
@@ -463,7 +470,7 @@ export const es = {
       }
     },
     comentarios: {
-      filtrar: 'Filtrar por texto, usuario o ciudad',
+      filtrar: 'Buscar por texto, usuario, ciudad o país',
       cantidad: 'Comentarios: {{n}}',
       vacio: 'No hay comentarios para mostrar.',
       borrar: 'Borrar',
@@ -484,7 +491,7 @@ export const es = {
       descartado: 'Reportes descartados: el comentario sigue publicado.'
     },
     usuarios: {
-      ayuda: 'Cuentas registradas, sin datos sensibles. Una cuenta queda frenada 15 minutos después de 10 contraseñas incorrectas; desde acá se puede desbloquear antes. El rol de administrador no se cambia desde el panel: se asigna con el script db/hacer-admin.js.',
+      ayuda: 'Cuentas registradas, sin datos sensibles. Diez contraseñas incorrectas desde una misma conexión frenan los intentos de esa conexión durante 15 minutos (y cien desde cualquier lado frenan la cuenta entera); desde acá se puede desbloquear antes. El rol de administrador no se cambia desde el panel: se asigna con el script db/hacer-admin.js.',
       filtrar: 'Buscar por nombre de usuario',
       cantidad: 'Cuentas: {{n}}',
       frenados: 'frenadas: {{n}}',
@@ -500,11 +507,21 @@ export const es = {
         admin: 'Admin',
         usuario: 'Usuario'
       },
-      frenada: 'Frenada (quedan {{minutos}} min)',
+      frenada: 'Intentos frenados (quedan {{minutos}} min)',
       activa: 'Activa',
       desbloquear: 'Desbloquear',
       desbloquearA: 'Desbloquear a {{usuario}}',
       desbloqueado: 'Cuenta desbloqueada: ya puede volver a entrar.'
+    },
+    mensajes: {
+      ayuda: 'Mensajes que llegan desde la página de Contacto. Para responder, tocá el email de cada persona.',
+      vacio: 'No hay mensajes.',
+      cantidad: 'Mensajes: {{n}}',
+      responderA: 'Responder a {{nombre}} por email',
+      borrar: 'Borrar',
+      borrarDe: 'Borrar el mensaje de {{nombre}}',
+      confirmar: '¿Borrar el mensaje de {{nombre}}? No se puede recuperar.',
+      borrado: 'Mensaje borrado.'
     },
     estadisticas: {
       masGuardadas: 'Ciudades más guardadas',
@@ -539,7 +556,8 @@ export const es = {
         agregar_ciudad: 'Agregó una ciudad',
         borrar_comentario: 'Borró un comentario',
         descartar_reportes: 'Descartó los reportes de un comentario',
-        desbloquear_usuario: 'Desbloqueó una cuenta'
+        desbloquear_usuario: 'Desbloqueó una cuenta',
+        borrar_mensaje: 'Borró un mensaje de contacto'
       }
     }
   },
@@ -574,7 +592,6 @@ export const es = {
     actualizarContrasena: 'No se pudo actualizar la contraseña.',
     contrasenaActualIncorrecta: 'La contraseña actual no es correcta.',
     contrasenaActualizada: 'La contraseña ha sido actualizada con éxito.',
-    actualizarPuntaje: 'No se pudo actualizar el mejor puntaje.',
     actualizarLista: 'No se pudo actualizar la lista de favoritos.',
     eliminarListaFavoritos: 'No se pudo eliminar la lista de favoritos.',
     validarNombreLista: 'No se pudo validar el nombre de la lista.',
@@ -594,6 +611,8 @@ export const es = {
     nombreListaActualizado: 'Nombre de lista actualizado.',
     iniciarSesionFavoritos: 'Debes iniciar sesión para guardar favoritos.',
     graciasContacto: 'Gracias por tu mensaje. Pronto nos pondremos en contacto contigo.',
+    enviarContacto: 'No se pudo enviar el mensaje. Probá de nuevo.',
+    demasiadosMensajes: 'Mandaste muchos mensajes seguidos. Probá de nuevo más tarde.',
     graciasValoracion: '¡Gracias por tu valoración!',
     cargarValoraciones: 'No se pudieron cargar las valoraciones.',
     guardarValoracion: 'No se pudo guardar tu valoración.',
@@ -609,6 +628,9 @@ export const es = {
     errorRestCountries: 'La API de REST Countries devolvió un error.',
     sinInfoPais: 'No se encontró información para el país solicitado.',
     juegoSinPaises: 'No hay suficientes países para iniciar el minijuego.',
+    juegoPartida: 'No se pudo empezar la partida.',
+    juegoRespuesta: 'No se pudo enviar tu respuesta. Probá de nuevo.',
+    juegoPartidaVencida: 'La partida se cortó: empieza una nueva.',
     juegoCorrecto: '¡Correcto!',
     juegoAgotados: 'Intentos agotados. Reiniciando...',
     juegoIncorrecto: 'Incorrecto, intenta de nuevo.'

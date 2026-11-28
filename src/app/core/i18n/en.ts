@@ -87,7 +87,8 @@ export const en: Diccionario = {
     mensajePlaceholder: 'Write your message here...',
     mensajeRequerido: 'Message is required',
     mensajeMinimo: 'Message must be at least 10 characters long',
-    enviar: 'Send'
+    enviar: 'Send',
+    enviando: 'Sending…'
   },
   login: {
     titulo: 'Log in',
@@ -262,6 +263,7 @@ export const en: Diccionario = {
     monedas: 'Currencies',
     zonaHoraria: 'Time zone',
     horaLocal: 'Local time',
+    horaEn: 'Time in {{ciudad}}',
     mismaHora: 'same time as you',
     diferencia: '{{horas}} h from your time',
     limitrofes: 'Bordering countries',
@@ -305,6 +307,7 @@ export const en: Diccionario = {
     cargando: 'Loading your lists...',
     sinListas: "You don't have any saved lists yet.",
     abrirLista: 'Open list {{nombre}}',
+    abrirCiudad: 'Open {{nombre}}',
     cargandoCiudades: 'Loading saved cities...',
     listaVacia: "This list doesn't have any saved cities yet.",
     nombreExistente: 'A list with that name already exists',
@@ -368,13 +371,17 @@ export const en: Diccionario = {
   },
   admin: {
     titulo: 'Admin panel',
-    subtitulo: 'Catalog, moderation, users, charts and change log.',
+    subtitulo: 'Catalog, moderation, users, messages, charts and change log.',
     cargando: 'Loading...',
+    verMas: 'Show more',
+    mostrando: 'Showing {{n}} (there are more)',
+    confirmarSalir: 'There are unsaved changes in {{pais}}. Discard them and continue?',
     pestanias: {
       catalogo: 'Catalog',
       comentarios: 'Comments',
       reportes: 'Reports',
       usuarios: 'Users',
+      mensajes: 'Messages',
       estadisticas: 'Statistics',
       registro: 'Log'
     },
@@ -461,7 +468,7 @@ export const en: Diccionario = {
       }
     },
     comentarios: {
-      filtrar: 'Filter by text, user or city',
+      filtrar: 'Search by text, user, city or country',
       cantidad: 'Comments: {{n}}',
       vacio: 'No comments to show.',
       borrar: 'Delete',
@@ -482,7 +489,7 @@ export const en: Diccionario = {
       descartado: 'Reports dismissed: the comment stays published.'
     },
     usuarios: {
-      ayuda: 'Registered accounts, without sensitive data. An account is locked for 15 minutes after 10 wrong passwords; it can be unlocked earlier from here. The admin role is not changed from the panel: it is given with the db/hacer-admin.js script.',
+      ayuda: 'Registered accounts, without sensitive data. Ten wrong passwords from the same connection lock that connection out for 15 minutes (and a hundred from anywhere lock the whole account); it can be unlocked earlier from here. The admin role is not changed from the panel: it is given with the db/hacer-admin.js script.',
       filtrar: 'Search by username',
       cantidad: 'Accounts: {{n}}',
       frenados: 'locked: {{n}}',
@@ -498,11 +505,21 @@ export const en: Diccionario = {
         admin: 'Admin',
         usuario: 'User'
       },
-      frenada: 'Locked ({{minutos}} min left)',
+      frenada: 'Attempts locked ({{minutos}} min left)',
       activa: 'Active',
       desbloquear: 'Unlock',
       desbloquearA: 'Unlock {{usuario}}',
       desbloqueado: 'Account unlocked: it can sign in again.'
+    },
+    mensajes: {
+      ayuda: 'Messages sent from the Contact page. To reply, tap each person\'s email.',
+      vacio: 'There are no messages.',
+      cantidad: 'Messages: {{n}}',
+      responderA: 'Reply to {{nombre}} by email',
+      borrar: 'Delete',
+      borrarDe: 'Delete the message from {{nombre}}',
+      confirmar: 'Delete the message from {{nombre}}? It cannot be recovered.',
+      borrado: 'Message deleted.'
     },
     estadisticas: {
       masGuardadas: 'Most saved cities',
@@ -537,7 +554,8 @@ export const en: Diccionario = {
         agregar_ciudad: 'Added a city',
         borrar_comentario: 'Deleted a comment',
         descartar_reportes: 'Dismissed the reports on a comment',
-        desbloquear_usuario: 'Unlocked an account'
+        desbloquear_usuario: 'Unlocked an account',
+        borrar_mensaje: 'Deleted a contact message'
       }
     }
   },
@@ -572,7 +590,6 @@ export const en: Diccionario = {
     actualizarContrasena: 'Could not update the password.',
     contrasenaActualIncorrecta: 'Your current password is incorrect.',
     contrasenaActualizada: 'Your password was updated successfully.',
-    actualizarPuntaje: 'Could not update the best score.',
     actualizarLista: 'Could not update the favorite list.',
     eliminarListaFavoritos: 'Could not delete the favorite list.',
     validarNombreLista: 'Could not check the list name.',
@@ -592,6 +609,8 @@ export const en: Diccionario = {
     nombreListaActualizado: 'List name updated.',
     iniciarSesionFavoritos: 'You need to log in to save favorites.',
     graciasContacto: 'Thank you for your message. We will get back to you soon.',
+    enviarContacto: 'Could not send the message. Please try again.',
+    demasiadosMensajes: 'You sent too many messages in a row. Please try again later.',
     graciasValoracion: 'Thanks for your rating!',
     cargarValoraciones: 'Could not load the ratings.',
     guardarValoracion: 'Could not save your rating.',
@@ -607,6 +626,9 @@ export const en: Diccionario = {
     errorRestCountries: 'The REST Countries API returned an error.',
     sinInfoPais: 'No information was found for the requested country.',
     juegoSinPaises: 'There are not enough countries to start the minigame.',
+    juegoPartida: 'Could not start the game.',
+    juegoRespuesta: 'Could not send your answer. Please try again.',
+    juegoPartidaVencida: 'The game was interrupted: a new one is starting.',
     juegoCorrecto: 'Correct!',
     juegoAgotados: 'Out of attempts. Restarting...',
     juegoIncorrecto: 'Wrong, try again.'

@@ -1,5 +1,6 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { CurrencyService } from '../../../core/service/currency.service';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -15,7 +16,7 @@ import { NumeroPipe, FechaPipe } from '../../../core/i18n/idioma.pipes';
   imports: [CommonModule, FormsModule, TranslatePipe, NumeroPipe, FechaPipe],
   templateUrl: './conversor-moneda.component.html'
 })
-export class ConversorMonedaComponent implements OnInit {
+export class ConversorMonedaComponent implements OnInit, OnChanges, OnDestroy {
   @Input() monedaPais?: string;
 
   private currencyService = inject(CurrencyService);
@@ -31,8 +32,27 @@ export class ConversorMonedaComponent implements OnInit {
 
   cargando = false;
   error: string | null = null;
+  private pedido?: Subscription;
 
   ngOnInit(): void {
+    this.elegirMoneda();
+  }
+
+  // Si cambia el país sin salir de la página (por ejemplo, con "Atrás"), cambia la moneda: se vuelve a cargar.
+  ngOnChanges(cambios: SimpleChanges): void {
+    if (cambios['monedaPais'] && !cambios['monedaPais'].firstChange) this.elegirMoneda();
+  }
+
+  ngOnDestroy(): void {
+    this.pedido?.unsubscribe();
+  }
+
+  private elegirMoneda(): void {
+    this.pedido?.unsubscribe();
+    this.tasas = {};
+    this.ultimaActualizacion = '';
+    this.error = null;
+    this.cargando = false;
     this.monedaDestino = this.currencyService.extraerCodigoIso(this.monedaPais);
     if (this.monedaDestino) {
       this.cargarTasas();
@@ -40,9 +60,11 @@ export class ConversorMonedaComponent implements OnInit {
   }
 
   cargarTasas(): void {
+    // Un pedido anterior que todavía no llegó se cancela, para que no pise al nuevo.
+    this.pedido?.unsubscribe();
     this.cargando = true;
     this.error = null;
-    this.currencyService.getTasas(this.baseSeleccionada).subscribe({
+    this.pedido = this.currencyService.getTasas(this.baseSeleccionada).subscribe({
       next: (data) => {
         this.tasas = data.rates;
         this.ultimaActualizacion = data.ultimaActualizacion;

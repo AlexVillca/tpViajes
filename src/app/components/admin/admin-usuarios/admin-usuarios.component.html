@@ -2,9 +2,9 @@
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
   <label class="sr-only" for="filtro-usuarios">{{ 'admin.usuarios.filtrar' | translate }}</label>
-  <input id="filtro-usuarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" [placeholder]="'admin.usuarios.filtrar' | translate" />
+  <input id="filtro-usuarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" (ngModelChange)="busqueda.next($event)" [placeholder]="'admin.usuarios.filtrar' | translate" />
   <span class="text-sm tabular-nums text-tinta-suave" aria-live="polite">
-    {{ 'admin.usuarios.cantidad' | translate: { n: visibles.length } }}@if (frenados) { · {{ 'admin.usuarios.frenados' | translate: { n: frenados } }}}
+    {{ (hayMas ? 'admin.mostrando' : 'admin.usuarios.cantidad') | translate: { n: usuarios.length } }}@if (frenados) { · {{ 'admin.usuarios.frenados' | translate: { n: frenados } }}}
   </span>
 </div>
 
@@ -12,7 +12,7 @@
   <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
 } @else if (error) {
   <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
-} @else if (!visibles.length) {
+} @else if (!usuarios.length) {
   <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.usuarios.vacio' | translate }}</p>
 } @else {
   <div class="overflow-x-auto rounded-2xl border border-solid border-superficie-linea bg-white/80">
@@ -30,7 +30,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (u of visibles; track u.id) {
+        @for (u of usuarios; track u.id) {
           <tr class="border-0 border-t border-solid border-superficie-linea">
             <td class="px-4 py-2 font-semibold">{{ u.username }}</td>
             <td class="px-4 py-2">{{ 'admin.usuarios.roles.' + u.rol | translate }}</td>
@@ -58,4 +58,9 @@
       </tbody>
     </table>
   </div>
+  @if (hayMas) {
+    <div class="mt-4 flex justify-center">
+      <button type="button" class="btn btn-secundario" (click)="cargar(true)" [disabled]="cargandoMas">{{ (cargandoMas ? 'admin.cargando' : 'admin.verMas') | translate }}</button>
+    </div>
+  }
 }

@@ -79,10 +79,11 @@ export interface Atraccion {
   creditoImagen?: string;
   horario?: string;
   paginaWeb?: string;
+  /** Sin coordenadas (las dos en null) la atracción no aparece en el mapa. */
   ubicacion?: {
     direccion: string;
-    latitud: number;
-    longitud: number;
+    latitud: number | null;
+    longitud: number | null;
   };
   tipo?: string;
   valoracion?: number;

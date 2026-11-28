@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { catchError, Observable, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { buildHttpError } from '../utils/http-error.util';
@@ -54,6 +54,31 @@ export interface UsuarioAdmin {
   bloqueoSegundos: number;
 }
 
+/** Un mensaje que llegó desde la página de Contacto. */
+export interface MensajeContacto {
+  id: string;
+  nombre: string;
+  email: string;
+  mensaje: string;
+  fecha: string;
+}
+
+/** Cuántos elementos trae cada página de las listas largas del panel. */
+export const TAMANIO_PAGINA_ADMIN = 50;
+
+/** Qué página pedir de una lista del panel: desde qué posición y, si hay, qué buscar. */
+export interface PaginaAdmin {
+  desde?: number;
+  q?: string;
+}
+
+const parametrosDe = ({ desde = 0, q = '' }: PaginaAdmin): HttpParams => {
+  let params = new HttpParams().set('limite', TAMANIO_PAGINA_ADMIN);
+  if (desde > 0) params = params.set('desde', desde);
+  if (q.trim()) params = params.set('q', q.trim());
+  return params;
+};
+
 export interface CiudadGuardada { ciudad: string; paisId: string | null; pais: string; cuentas: number; }
 export interface CiudadValorada { ciudad: string; paisId: string; pais: string; promedio: number; votos: number; }
 export interface CantidadPorMes { mes: string; cantidad: number; }
@@ -101,8 +126,9 @@ export class AdminService {
     );
   }
 
-  getComentarios(): Observable<ComentarioAdmin[]> {
-    return this.http.get<ComentarioAdmin[]>(`${this.base}/comentarios`).pipe(
+  /** Una página de comentarios, los más nuevos primero. La búsqueda mira el texto, el autor, la ciudad y el país. */
+  getComentarios(pagina: PaginaAdmin = {}): Observable<ComentarioAdmin[]> {
+    return this.http.get<ComentarioAdmin[]>(`${this.base}/comentarios`, { params: parametrosDe(pagina) }).pipe(
       catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
     );
   }
@@ -132,16 +158,30 @@ export class AdminService {
     );
   }
 
-  getUsuarios(): Observable<UsuarioAdmin[]> {
-    return this.http.get<UsuarioAdmin[]>(`${this.base}/usuarios`).pipe(
+  /** Una página de cuentas: primero las que tienen intentos frenados. La búsqueda mira el nombre de usuario. */
+  getUsuarios(pagina: PaginaAdmin = {}): Observable<UsuarioAdmin[]> {
+    return this.http.get<UsuarioAdmin[]>(`${this.base}/usuarios`, { params: parametrosDe(pagina) }).pipe(
       catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
     );
   }
 
-  /** Borra el contador de intentos fallidos de una cuenta frenada para que pueda volver a entrar. */
+  /** Borra los contadores de intentos de una cuenta (de cada conexión y de la cuenta entera) para que pueda volver a entrar. */
   desbloquearUsuario(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/usuarios/${encodeURIComponent(id)}/bloqueo`).pipe(
       catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.guardar'))
+    );
+  }
+
+  /** Una página de mensajes de contacto, los más nuevos primero. */
+  getMensajes(pagina: PaginaAdmin = {}): Observable<MensajeContacto[]> {
+    return this.http.get<MensajeContacto[]>(`${this.base}/mensajes`, { params: parametrosDe(pagina) }).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
+    );
+  }
+
+  borrarMensaje(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/mensajes/${encodeURIComponent(id)}`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.borrar'))
     );
   }
 

@@ -38,8 +38,9 @@ export class NavbarComponent implements OnInit{
       return 'inicio';
     }
 
+    // La exploración y las fichas de país y de ciudad son de la misma sección, tengan los segmentos que tengan.
+    if (['paises', 'pais', 'ciudad'].includes(segmentos[0])) return 'paises';
     if (segmentos.length === 1) {
-      if (['paises', 'pais', 'ciudad'].includes(segmentos[0])) return 'paises';
       if (segmentos[0] === 'favoritos') return 'favoritos';
       if (segmentos[0] === 'Juego') return 'minijuego';
       if (segmentos[0] === 'ranking') return 'ranking';

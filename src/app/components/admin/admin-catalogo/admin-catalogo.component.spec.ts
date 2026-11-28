@@ -107,4 +107,32 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     expect(componente.borrador!.ciudades!.length).toBe(1);
     expect(componente.ciudad?.nombre).toBe('Roma');
   });
+
+  it('al cambiar el link de una foto se borra el crédito de la foto anterior', async () => {
+    const { fixture, componente } = crear();
+    const coliseo = componente.ciudad!.atracciones![0];
+    Object.assign(coliseo, { imagen: 'assets/atracciones/coliseo.jpg', fuenteImagen: 'https://commons.wikimedia.org/wiki/File:Coliseo.jpg', creditoImagen: 'Autora · CC BY-SA 4.0' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // El campo del link de la foto es el que muestra la imagen actual (hay otros links, como el de Wikipedia).
+    const campo = (Array.from(fixture.nativeElement.querySelectorAll('input[type="url"]')) as HTMLInputElement[])
+      .find(input => input.value === 'assets/atracciones/coliseo.jpg')!;
+    campo.value = 'https://otra-foto.ejemplo/coliseo.jpg';
+    campo.dispatchEvent(new Event('input'));
+    expect(coliseo.imagen).toBe('https://otra-foto.ejemplo/coliseo.jpg');
+    expect(coliseo.fuenteImagen).toBeUndefined();
+    expect(coliseo.creditoImagen).toBeUndefined();
+  });
+
+  it('las coordenadas aceptan coma decimal y, si se borran, quedan vacías (no en 0)', () => {
+    const { componente } = crear();
+    const coliseo = componente.ciudad!.atracciones![0];
+    componente.setCoordenada(coliseo, 'latitud', '41,8902');
+    expect(coliseo.ubicacion!.latitud).toBe(41.8902);
+    componente.setCoordenada(coliseo, 'latitud', '');
+    componente.setCoordenada(coliseo, 'longitud', '   ');
+    expect(coliseo.ubicacion).toEqual({ direccion: 'Piazza', latitud: null, longitud: null });
+    componente.setCoordenada(coliseo, 'longitud', 'no es un número');
+    expect(coliseo.ubicacion!.longitud).toBeNull();
+  });
 });

@@ -193,7 +193,7 @@
                       </fieldset>
                       <div class="grid gap-3 sm:grid-cols-2">
                         <label class="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{{ 'admin.campos.imagen' | translate }}
-                          <input class="campo font-normal" type="url" [(ngModel)]="a.imagen" (change)="reprobar(a, i)" maxlength="1000" placeholder="https://..." />
+                          <input class="campo font-normal" type="url" [(ngModel)]="a.imagen" (ngModelChange)="quitarCredito(a)" (change)="reprobar(a, i)" maxlength="1000" placeholder="https://..." />
                         </label>
                         <label class="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{{ 'admin.campos.paginaWeb' | translate }}
                           <input class="campo font-normal" type="url" [(ngModel)]="a.paginaWeb" maxlength="1000" placeholder="https://..." />

@@ -171,14 +171,6 @@ export class UsuariosService {
     );
   }
 
-  actualizarPuntajeMaximo(id: String, puntajeNuevo: number): Observable<Partial<Usuario>> {
-    const url = `${this.apiUrl}/${id}`;
-    const body: Partial<Usuario> = { mejorPuntaje: puntajeNuevo };
-    return this.http.patch<Partial<Usuario>>(url, body).pipe(
-      catchError(error => buildHttpError(error, 'mensajes.actualizarPuntaje'))
-    );
-  }
-
   actualizarListaFavoritos(idUsuario: string, listaActualizada: ListaFav): Observable<Partial<Usuario>> {
     const url = `${this.apiUrl}/${idUsuario}`;
     return this.http.get<Usuario>(url).pipe(

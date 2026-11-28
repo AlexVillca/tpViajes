@@ -1,4 +1,5 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { UsuariosService } from '../../service/usuarios.service';
 import { Router } from '@angular/router';
@@ -22,6 +23,7 @@ export class UpdatePasswordComponent implements OnInit {
   router = inject(Router);
   idUsuarioService = inject(IdUsuarioService);
   location = inject(Location);
+  private destroyRef = inject(DestroyRef);
 
   formularioUpdate: FormGroup = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
@@ -39,7 +41,7 @@ export class UpdatePasswordComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.idUsuarioService.id$.subscribe({
+    this.idUsuarioService.id$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (id) => {
         this.id = id;
         if (!this.id) {

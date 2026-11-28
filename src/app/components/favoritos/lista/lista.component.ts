@@ -1,5 +1,7 @@
 import { CiudadEnLista, ListaFav } from './../../../models/interface/usuario.interface';
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { switchMap } from 'rxjs';
 import { ActivatedRoute, Router} from '@angular/router';
 import { UsuariosService } from '../../../core/service/usuarios.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
@@ -36,6 +38,7 @@ export class ListaComponent implements OnInit,OnDestroy{
   paisesService = inject(PaisesService);
   locationService = inject(Location);
   feedback = inject(FeedbackService);
+  private destroyRef = inject(DestroyRef);
 
   lista:ListaFav | undefined;
   listaImagenes:ImagenesCiudad[] = [];
@@ -72,63 +75,67 @@ export class ListaComponent implements OnInit,OnDestroy{
     this.cargando = true;
     this.errorCarga = '';
 
-    this.activatedRoute.paramMap.subscribe(
+    // switchMap: si cambia la lista de la URL, deja de escuchar la sesión de la anterior; takeUntilDestroyed
+    // corta todo al salir. Antes, cada cambio de lista dejaba otra suscripción a la sesión abierta para siempre.
+    this.activatedRoute.paramMap.pipe(
+      switchMap(param => {
+        this.idLista = param.get('idLista') ?? "";
+        return this.idUsuarioService.id$;
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(
       {
-        next:(param)=>{
-          this.idLista = param.get('idLista') ?? "";
-          this.idUsuarioService.id$.subscribe(
-            {
-              next:(idUsuarioLogueado)=>{
-                if(idUsuarioLogueado){
-                  this.idUsuario = idUsuarioLogueado;
-                  this.usuariosService.obtenerListaFav(this.idUsuario,this.idLista).subscribe(
-                    {
-                      next:(listaObtenida)=>{
-                        if(listaObtenida != undefined){
-                          this.lista = listaObtenida;
+        next:(idUsuarioLogueado)=>{
+          if(idUsuarioLogueado){
+            this.idUsuario = idUsuarioLogueado;
+            this.usuariosService.obtenerListaFav(this.idUsuario,this.idLista).subscribe(
+              {
+                next:(listaObtenida)=>{
+                  if(listaObtenida != undefined){
+                    this.lista = listaObtenida;
 
-                          this.paisesService.getPaises().subscribe(
-                            {
-                              next:(listaPaises)=>{
-                                this.obtenerImagenesCiudades(listaObtenida,listaPaises);
-                                this.cargando = false;
-                              },
-                              error:(e)=>{
-                                this.errorCarga = e?.message ?? 'mensajes.cargarCiudades';
-                                this.cargando = false;
-                              }
-
-                            }
-                          )
-                        } else {
-                          this.errorCarga = 'mensajes.obtenerLista';
+                    this.paisesService.getPaises().subscribe(
+                      {
+                        next:(listaPaises)=>{
+                          this.obtenerImagenesCiudades(listaObtenida,listaPaises);
+                          this.cargando = false;
+                        },
+                        error:(e)=>{
+                          this.errorCarga = e?.message ?? 'mensajes.cargarCiudades';
                           this.cargando = false;
                         }
-                      },
-                      error:(error)=>{
-                        this.errorCarga = error?.message ?? 'mensajes.obtenerLista';
-                        this.cargando = false;
+
                       }
-                    }
-                  )
-                } else {
-                  this.errorCarga = 'mensajes.usuarioActual';
+                    )
+                  } else {
+                    this.errorCarga = 'mensajes.obtenerLista';
+                    this.cargando = false;
+                  }
+                },
+                error:(error)=>{
+                  this.errorCarga = error?.message ?? 'mensajes.obtenerLista';
                   this.cargando = false;
                 }
-              },
-              error:(e)=>{
-                this.errorCarga = e?.message ?? 'mensajes.usuarioActual';
-                this.cargando = false;
               }
-            }
-          );
+            )
+          } else {
+            this.errorCarga = 'mensajes.usuarioActual';
+            this.cargando = false;
+          }
         },
-        error:(e) =>{
-          this.errorCarga = e?.message ?? 'mensajes.abrirLista';
+        error:(e)=>{
+          this.errorCarga = e?.message ?? 'mensajes.usuarioActual';
           this.cargando = false;
         }
       }
     );
+  }
+
+  /** Abre la ciudad con Enter o Espacio sobre la tarjeta (no cuando el foco está en el botón de borrar). */
+  abrirConTeclado(evento: Event, ciudad: CiudadEnLista): void {
+    if (evento.target !== evento.currentTarget) return;
+    evento.preventDefault();
+    this.accederCiudad(ciudad);
   }
 
   obtenerImagenesCiudades(listaFav: ListaFav, paises: Pais[]): void {

@@ -19,6 +19,7 @@ import { ClimaService } from './core/service/clima.service';
 import { CurrencyService } from './core/service/currency.service';
 import { RestCountriesService } from './core/service/rest-countries.service';
 import { ValoracionesService } from './core/service/valoraciones.service';
+import { ContactoService } from './core/service/contacto.service';
 import { MapComponent } from './components/map/map.component';
 import { LoginFormComponent } from './core/auth/login-form/login-form.component';
 import { RegisterComponent } from './core/auth/register/register.component';
@@ -65,7 +66,8 @@ describe('AppComponent - fondo compartido', () => {
       { provide: ClimaService, useValue: { getClima: () => of(null) } },
       { provide: CurrencyService, useValue: { extraerCodigoIso: () => null } },
       { provide: RestCountriesService, useValue: { getInfoPais: () => of(null) } },
-      { provide: ValoracionesService, useValue: { getValoraciones: () => of([]) } }
+      { provide: ValoracionesService, useValue: { getValoraciones: () => of([]) } },
+      { provide: ContactoService, useValue: { enviar: () => of(undefined) } }
       ]
     }).compileComponents();
     spyOn(MapComponent.prototype, 'ngAfterViewInit');

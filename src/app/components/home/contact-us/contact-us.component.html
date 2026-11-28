@@ -35,7 +35,7 @@
           </div>
         </div>
         <div class="flex justify-center">
-          <button type="submit" class="btn btn-primario px-8">{{ 'contacto.enviar' | translate }}</button>
+          <button type="submit" class="btn btn-primario px-8" [disabled]="enviando">{{ (enviando ? 'contacto.enviando' : 'contacto.enviar') | translate }}</button>
         </div>
       </form>
     </div>

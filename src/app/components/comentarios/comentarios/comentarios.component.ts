@@ -1,15 +1,14 @@
 import { PaisesService } from './../../../core/service/paises.service';
-import { Usuario } from './../../../models/interface/usuario.interface';
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, inject, Output } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, inject, Output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ComentariosService } from '../../../core/service/comentarios.service';
 import { Comentario } from '../../../models/interface/pais.interface';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
-import { UsuariosService } from '../../../core/service/usuarios.service';
-import { concatMap, Observable, take } from 'rxjs';
+import { take } from 'rxjs';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -43,9 +42,11 @@ export class ComentariosComponent {
   nombreCiudad = '';
   idPais = '';
   feedback = inject(FeedbackService);
+  private destroyRef = inject(DestroyRef);
 
   ngOnInit() {
-    this.pais$.subscribe(pais => {
+    // Sigue al país mientras el formulario está en pantalla, y se corta solo al salir.
+    this.pais$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(pais => {
       if (pais) {
         this.idPais = pais.id || '';
       }
@@ -53,7 +54,6 @@ export class ComentariosComponent {
   }
 
   idUser = inject(IdUsuarioService);
-  userService = inject(UsuariosService);
 
   agregarComentarioDb() {
     if (this.formulario.invalid) {
@@ -67,7 +67,8 @@ export class ComentariosComponent {
       return;
     }
 
-    this.cds.ciudad$.subscribe(ciudad => {
+    // Lee la ciudad de ese momento y corta (take(1)): no deja una suscripción abierta por cada publicación.
+    this.cds.ciudad$.pipe(take(1)).subscribe(ciudad => {
       if (ciudad) {
         this.nombreCiudad = ciudad.nombre;
       }
@@ -78,37 +79,31 @@ export class ComentariosComponent {
       return;
     }
 
-    this.devolverUsuario().subscribe(usuarioActual => {
-      const nuevoComentario: Comentario = {
-        mensaje: comentarioString,
-        ciudad: this.nombreCiudad,
-        paisId: this.idPais,
-        usuarioId: usuarioActual.id || '',
-        usuario: usuarioActual.username
-      };
+    // El autor lo pone el backend con el usuario de la sesión; acá se leen los datos que ya tiene la app,
+    // sin pedirlos de nuevo al servidor y sin quedarse escuchando la sesión.
+    const sesion = this.idUser.currentSession;
+    if (!sesion) {
+      this.feedback.error('mensajes.usuarioActual');
+      return;
+    }
 
-      this.cs.postComentario(nuevoComentario).subscribe({
-        next: (comentario) => {
-          this.emitirComentario.emit(comentario);
-          this.formulario.reset({ comentario: '' });
-          this.feedback.success('mensajes.comentarioPublicado');
-        },
-        error: (error) => {
-          this.feedback.error(error.message);
-        }
-      });
+    const nuevoComentario: Comentario = {
+      mensaje: comentarioString,
+      ciudad: this.nombreCiudad,
+      paisId: this.idPais,
+      usuarioId: sesion.id,
+      usuario: sesion.username
+    };
+
+    this.cs.postComentario(nuevoComentario).subscribe({
+      next: (comentario) => {
+        this.emitirComentario.emit(comentario);
+        this.formulario.reset({ comentario: '' });
+        this.feedback.success('mensajes.comentarioPublicado');
+      },
+      error: (error) => {
+        this.feedback.error(error.message);
+      }
     });
-  }
-
-  devolverUsuario(): Observable<Usuario> {
-    const id$ = this.idUser.id$;
-    return id$.pipe(
-      // Toma el id actual y corta. La sesión no termina nunca: sin esto, la suscripción
-      // seguía viva y cada cambio de sesión (editar el perfil, cerrar sesión) publicaba otra vez.
-      take(1),
-      concatMap(id => {
-        return this.userService.getUsuarioById(id);
-      })
-    );
   }
 }

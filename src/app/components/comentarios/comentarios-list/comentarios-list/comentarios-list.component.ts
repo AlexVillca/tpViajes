@@ -51,7 +51,8 @@ export class ComentariosListComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
-    this.idUsuarioService.id$.subscribe((id) => {
+    // Sigue la sesión mientras la lista está en pantalla (para mostrar u ocultar editar y borrar) y se corta al salir.
+    this.idUsuarioService.id$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => {
       this.currentUserId = id ?? '';
       this.flag = !!id;
     });

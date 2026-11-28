@@ -1,15 +1,17 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, distinctUntilChanged, Subject, Subscription } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
-import { AdminService, UsuarioAdmin } from '../../../core/service/admin.service';
+import { AdminService, TAMANIO_PAGINA_ADMIN, UsuarioAdmin } from '../../../core/service/admin.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { FechaPipe, NumeroPipe } from '../../../core/i18n/idioma.pipes';
 
 /**
- * Cuentas de la app, sin datos sensibles (ni email ni contraseña): rol, alta, actividad y estado.
- * Si una cuenta quedó frenada por el límite de intentos de login, el admin la puede desbloquear.
- * El rol no se cambia desde acá: se asigna solo con el script db/hacer-admin.js.
+ * Cuentas de la app, sin datos sensibles (ni email ni contraseña): rol, alta, actividad y estado. Llegan de a
+ * páginas y la búsqueda la hace el servidor; las cuentas con intentos de login frenados vienen primero.
+ * El admin las puede desbloquear. El rol no se cambia desde acá: se asigna solo con el script db/hacer-admin.js.
  */
 @Component({
   selector: 'app-admin-usuarios',
@@ -20,25 +22,51 @@ import { FechaPipe, NumeroPipe } from '../../../core/i18n/idioma.pipes';
 export class AdminUsuariosComponent implements OnInit {
   private readonly admin = inject(AdminService);
   private readonly feedback = inject(FeedbackService);
+  private readonly destroyRef = inject(DestroyRef);
 
   usuarios: UsuarioAdmin[] = [];
   cargando = true;
+  cargandoMas = false;
+  /** La última página llegó completa: puede haber más en el servidor. */
+  hayMas = false;
   error = '';
   filtro = '';
   desbloqueando: string | null = null;
 
+  /** Cada tecla en el buscador pasa por acá; se busca cuando se deja de escribir un momento. */
+  readonly busqueda = new Subject<string>();
+  private pedido?: Subscription;
+
   ngOnInit(): void {
-    this.admin.getUsuarios().subscribe({
-      next: lista => { this.usuarios = lista; this.cargando = false; },
-      error: (e: Error) => { this.error = e.message; this.cargando = false; }
-    });
+    this.busqueda.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.cargar());
+    this.cargar();
   }
 
-  /** Las cuentas frenadas van primero; el resto, en el orden que llega (las más nuevas primero). */
-  get visibles(): UsuarioAdmin[] {
-    const f = this.filtro.trim().toLowerCase();
-    const filtrados = f ? this.usuarios.filter(u => u.username.toLowerCase().includes(f)) : this.usuarios;
-    return [...filtrados].sort((a, b) => Number(b.bloqueoSegundos > 0) - Number(a.bloqueoSegundos > 0));
+  /** Pide la primera página con la búsqueda actual o, con "mas", la siguiente. */
+  cargar(mas = false): void {
+    this.pedido?.unsubscribe();
+    if (mas) {
+      this.cargandoMas = true;
+    } else {
+      this.cargando = true;
+      this.error = '';
+    }
+    const desde = mas ? this.usuarios.length : 0;
+    this.pedido = this.admin.getUsuarios({ desde, q: this.filtro }).subscribe({
+      next: lista => {
+        const yaEstan = new Set(this.usuarios.map(u => u.id));
+        this.usuarios = mas ? [...this.usuarios, ...lista.filter(u => !yaEstan.has(u.id))] : lista;
+        this.hayMas = lista.length === TAMANIO_PAGINA_ADMIN;
+        this.cargando = false;
+        this.cargandoMas = false;
+      },
+      error: (e: Error) => {
+        if (mas) this.feedback.error(e.message);
+        else this.error = e.message;
+        this.cargando = false;
+        this.cargandoMas = false;
+      }
+    });
   }
 
   get frenados(): number {

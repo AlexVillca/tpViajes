@@ -6,7 +6,6 @@ import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { PaisesService } from '../../../core/service/paises.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
-import { UsuariosService } from '../../../core/service/usuarios.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { Comentario } from '../../../models/interface/pais.interface';
 import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
@@ -21,8 +20,7 @@ describe('ComentariosComponent - publicar', () => {
         { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Córdoba' }) } },
         { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'es', nombre: 'España' }) } },
         { provide: PaisesService, useValue: {} },
-        { provide: IdUsuarioService, useValue: { id$: of('cuenta-1') } },
-        { provide: UsuariosService, useValue: { getUsuarioById: () => of({ id: 'cuenta-1', username: 'viajera', email: 'v@mail.com' }) } },
+        { provide: IdUsuarioService, useValue: { currentSession: { id: 'cuenta-1', username: 'viajera', email: 'v@mail.com' } } },
         { provide: FeedbackService, useValue: { success: () => {}, error: () => {} } }
       ]
     });
@@ -33,25 +31,24 @@ describe('ComentariosComponent - publicar', () => {
     fixture.componentInstance.agregarComentarioDb();
 
     expect(postComentario).toHaveBeenCalledOnceWith(jasmine.objectContaining({
-      mensaje: 'Hermosa ciudad', ciudad: 'Córdoba', paisId: 'es'
+      mensaje: 'Hermosa ciudad', ciudad: 'Córdoba', paisId: 'es', usuarioId: 'cuenta-1', usuario: 'viajera'
     }));
   });
 
-  it('publica una sola vez aunque la sesión cambie después', () => {
+  it('publica una sola vez aunque la sesión cambie después, y no deja suscripciones abiertas', () => {
     const postComentario = jasmine.createSpy('postComentario').and.callFake((c: Comentario) => of({ ...c, id: '1' }));
-    const getUsuarioById = jasmine.createSpy('getUsuarioById')
-      .and.returnValue(of({ id: 'cuenta-1', username: 'viajera', email: 'v@mail.com' }));
-    // Como en la app: la sesión es un BehaviorSubject, que no termina nunca.
-    const id$ = new BehaviorSubject<string | null>('cuenta-1');
+    // Como en la app: la sesión, el país y la ciudad son BehaviorSubject, que no terminan nunca.
+    const sesion$ = new BehaviorSubject<{ id: string; username: string; email: string } | null>({ id: 'cuenta-1', username: 'viajera', email: 'v@mail.com' });
+    const ciudad$ = new BehaviorSubject({ nombre: 'Córdoba' });
+    const pais$ = new BehaviorSubject({ id: 'es', nombre: 'España' });
     TestBed.configureTestingModule({
       imports: [ComentariosComponent],
       providers: [proveerTraducciones(),
         { provide: ComentariosService, useValue: { postComentario } },
-        { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Córdoba' }) } },
-        { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'es', nombre: 'España' }) } },
+        { provide: CiudadDataService, useValue: { ciudad$ } },
+        { provide: PaisDataService, useValue: { pais$ } },
         { provide: PaisesService, useValue: {} },
-        { provide: IdUsuarioService, useValue: { id$ } },
-        { provide: UsuariosService, useValue: { getUsuarioById } },
+        { provide: IdUsuarioService, useValue: { session$: sesion$, id$: sesion$, get currentSession() { return sesion$.value; } } },
         { provide: FeedbackService, useValue: { success: () => {}, error: () => {} } }
       ]
     });
@@ -61,12 +58,15 @@ describe('ComentariosComponent - publicar', () => {
     fixture.componentInstance.formulario.setValue({ comentario: 'Hermosa ciudad' });
     fixture.componentInstance.agregarComentarioDb();
 
-    // Editar el perfil vuelve a emitir la sesión con el mismo id, y cerrar sesión emite null.
-    id$.next('cuenta-1');
-    id$.next(null);
+    // Editar el perfil vuelve a emitir la sesión, y cerrar sesión emite null.
+    sesion$.next({ id: 'cuenta-1', username: 'viajera2', email: 'v@mail.com' });
+    sesion$.next(null);
 
     expect(postComentario).toHaveBeenCalledTimes(1);
-    expect(getUsuarioById).toHaveBeenCalledOnceWith('cuenta-1');
-    expect(id$.observed).toBeFalse();
+    expect(sesion$.observed).toBeFalse();
+    expect(ciudad$.observed).toBeFalse();
+    expect(pais$.observed).toBeTrue();
+    fixture.destroy();
+    expect(pais$.observed).toBeFalse();
   });
 });

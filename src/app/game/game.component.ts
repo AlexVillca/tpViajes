@@ -1,38 +1,40 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClientModule } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { PaisesService } from '../core/service/paises.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeedbackService } from '../core/service/feedback.service';
 import { IdUsuarioService } from '../core/service/id-usuario.service';
 import { UsuariosService, RankingItem } from '../core/service/usuarios.service';
-import { Pais } from '../models/interface/pais.interface';
+import { JuegoService, OpcionJuego, PreguntaJuego, ResultadoRespuesta } from '../core/service/juego.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../core/i18n/idioma.pipes';
 
+/** Una opción en pantalla: el país y si ya terminó su animación de entrada. */
+type OpcionEnPantalla = OpcionJuego & { visible: boolean };
+
 /**
- * Minijuego "adiviná el país por la bandera": arma una pregunta con 4 opciones (una correcta),
- * da 2 intentos, lleva el puntaje y, si el usuario está logueado, guarda su mejor puntaje y
- * refresca el top 3 del ranking.
+ * Minijuego "adiviná el país por la bandera". El servidor arma cada pregunta (una bandera y 4 opciones),
+ * sabe cuál es la correcta y lleva el puntaje: acá solo se muestra la pregunta y se manda la opción
+ * elegida. Hay 2 intentos por pregunta; al segundo error termina la racha y, si hay sesión y fue
+ * récord, el servidor lo guarda. Después se refresca el top 3 del ranking.
  */
 @Component({
   selector: 'app-game',
   standalone: true,
-  imports: [FormsModule, CommonModule, HttpClientModule, TranslatePipe, DatoPipe],
+  imports: [CommonModule, TranslatePipe, DatoPipe],
   templateUrl: './game.component.html'
 })
-export class GameComponent {
-  paisesService = inject(PaisesService);
-  idUsuarioService = inject(IdUsuarioService);
-  servicioUsuario = inject(UsuariosService);
-  routerService = inject(Router);
-  feedback = inject(FeedbackService);
+export class GameComponent implements OnInit, OnDestroy {
+  private readonly juego = inject(JuegoService);
+  private readonly idUsuarioService = inject(IdUsuarioService);
+  private readonly servicioUsuario = inject(UsuariosService);
+  private readonly feedback = inject(FeedbackService);
+  private readonly destroyRef = inject(DestroyRef);
 
   topUsuarios: RankingItem[] = [];
-  arregloPaises: Pais[] = [];
-  paisAleatorio: Pais | null = null;
-  opciones: Pais[] = [];
+  pregunta: PreguntaJuego | null = null;
+  opciones: OpcionEnPantalla[] = [];
+  /** Id del país correcto: el servidor lo dice recién cuando la pregunta se resolvió. */
+  respuesta: string | null = null;
   mensaje = '';
   intentos = 0;
   opcionesDesHabilitadas = false;
@@ -40,33 +42,33 @@ export class GameComponent {
   mejorPuntaje = 0;
   banderaVisible = false;
   flag = false;
-  id: string | null = null;
   errorJuego = '';
   errorRanking = '';
 
+  private partidaId: string | null = null;
+  private enviando = false;
+  private temporizadores: ReturnType<typeof setTimeout>[] = [];
+
   ngOnInit(): void {
-    this.listar();
+    this.empezarPartida();
     this.cargarTop3();
 
-    this.idUsuarioService.id$.subscribe((id) => {
-      if (id !== null) {
-        this.flag = true;
-        this.id = id;
-
-        this.servicioUsuario.getUsuarioById(id).subscribe({
-          next: (usuario) => {
-            this.mejorPuntaje = usuario.mejorPuntaje || 0;
-          },
-          error: () => {
-            this.mejorPuntaje = 0;
-          },
-        });
-      } else {
-        this.flag = false;
-        this.id = null;
+    // Mientras se está en la página, el récord que se muestra es el de la cuenta de la sesión.
+    this.idUsuarioService.id$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => {
+      this.flag = id !== null;
+      if (id === null) {
         this.mejorPuntaje = 0;
+        return;
       }
+      this.servicioUsuario.getUsuarioById(id).subscribe({
+        next: (usuario) => { this.mejorPuntaje = usuario.mejorPuntaje || 0; },
+        error: () => { this.mejorPuntaje = 0; }
+      });
     });
+  }
+
+  ngOnDestroy(): void {
+    this.temporizadores.forEach(clearTimeout);
   }
 
   cargarTop3() {
@@ -82,102 +84,98 @@ export class GameComponent {
     });
   }
 
-  listar() {
-    this.paisesService.getPaises().subscribe({
-      next: (paises: Pais[]) => {
-        this.arregloPaises = paises;
-        this.generarPregunta();
+  /** Pide una partida nueva al servidor (la primera, o si la anterior venció). */
+  empezarPartida(): void {
+    this.juego.nuevaPartida().subscribe({
+      next: (partida) => {
+        this.partidaId = partida.id;
+        this.puntaje = partida.puntaje;
+        this.mostrarPregunta(partida.pregunta);
+      },
+      error: (e: Error) => this.mostrarError(e.message)
+    });
+  }
+
+  verificarRespuesta(opcion: OpcionJuego) {
+    if (!this.partidaId || this.opcionesDesHabilitadas || this.enviando) return;
+    this.enviando = true;
+    this.juego.responder(this.partidaId, opcion.id).subscribe({
+      next: (resultado) => {
+        this.enviando = false;
+        this.procesar(resultado);
       },
       error: (e: Error) => {
-        this.errorJuego = e.message;
-        this.paisAleatorio = null;
-        this.opciones = [];
-        this.mensaje = '';
+        this.enviando = false;
+        // Si el servidor se reinició o la partida quedó abandonada mucho tiempo, se empieza otra.
+        if (e.message === 'mensajes.juegoPartidaVencida') {
+          this.feedback.error(e.message);
+          this.empezarPartida();
+          return;
+        }
+        this.feedback.error(e.message);
       }
     });
   }
 
-  generarPregunta() {
-    if (this.arregloPaises.length < 4) {
-      this.errorJuego = 'mensajes.juegoSinPaises';
-      this.paisAleatorio = null;
-      this.opciones = [];
-      this.mensaje = '';
+  private procesar(resultado: ResultadoRespuesta): void {
+    this.puntaje = resultado.puntaje;
+
+    if (resultado.correcta) {
+      this.mensaje = 'mensajes.juegoCorrecto';
+      this.respuesta = resultado.respuesta ?? null;
+      this.opcionesDesHabilitadas = true;
+      this.esperar(() => this.mostrarPregunta(resultado.siguiente ?? null), 2000);
       return;
     }
 
-    this.errorJuego = '';
-    this.opcionesDesHabilitadas = false;
-
-    // Elige el país correcto al azar...
-    const indiceCorrecto = Math.floor(Math.random() * this.arregloPaises.length);
-    this.paisAleatorio = this.arregloPaises[indiceCorrecto];
-
-    // ...y completa hasta 4 opciones con otros países distintos, también al azar.
-    this.opciones = [this.paisAleatorio];
-    while (this.opciones.length < 4) {
-      const opcionAleatoria = this.arregloPaises[Math.floor(Math.random() * this.arregloPaises.length)];
-      if (!this.opciones.includes(opcionAleatoria)) {
-        this.opciones.push(opcionAleatoria);
-      }
+    this.intentos++;
+    if (!resultado.terminada) {
+      this.mensaje = 'mensajes.juegoIncorrecto';
+      return;
     }
 
-    // Mezcla las opciones para que la correcta no quede siempre primera.
-    this.opciones = this.opciones.sort(() => Math.random() - 0.5);
+    // Segundo error: terminó la racha. Con sesión, el servidor ya guardó el récord si correspondía.
+    this.mensaje = 'mensajes.juegoAgotados';
+    this.respuesta = resultado.respuesta ?? null;
+    this.opcionesDesHabilitadas = true;
+    const recordAnterior = this.mejorPuntaje;
+    this.mejorPuntaje = Math.max(this.mejorPuntaje, resultado.mejorPuntaje ?? resultado.puntajeFinal ?? 0);
+    if (this.flag && this.mejorPuntaje > recordAnterior) this.cargarTop3();
+    this.esperar(() => this.mostrarPregunta(resultado.siguiente ?? null), 2000);
+  }
+
+  private mostrarPregunta(pregunta: PreguntaJuego | null): void {
+    if (!pregunta) {
+      this.mostrarError('mensajes.juegoSinPaises');
+      return;
+    }
+    this.errorJuego = '';
+    this.pregunta = pregunta;
+    this.opciones = pregunta.opciones.map(opcion => ({ ...opcion, visible: false }));
+    this.respuesta = null;
+    this.intentos = 0;
+    this.mensaje = '';
+    this.opcionesDesHabilitadas = false;
 
     // Pequeñas demoras para la animación de aparición de la bandera y las opciones.
     this.banderaVisible = false;
-    setTimeout(() => {
-      this.banderaVisible = true;
-    }, 200);
-
-    setTimeout(() => {
-      this.opciones.forEach(opcion => opcion['visible'] = true);
-    }, 100);
+    this.esperar(() => { this.banderaVisible = true; }, 200);
+    this.esperar(() => this.opciones.forEach(opcion => { opcion.visible = true; }), 100);
   }
 
-  verificarRespuesta(pais: Pais) {
-    if (pais === this.paisAleatorio) {
-      this.mensaje = 'mensajes.juegoCorrecto';
-      this.puntaje++;
-      this.opcionesDesHabilitadas = true;
-      setTimeout(() => this.reiniciarJuego(), 2000);
-      return;
-    }
-
-    // A los 2 intentos fallidos se termina la ronda: si fue récord y hay sesión, se guarda en el servidor.
-    this.intentos++;
-    if (this.intentos >= 2) {
-      this.mensaje = 'mensajes.juegoAgotados';
-
-      if (this.puntaje > this.mejorPuntaje) {
-        this.mejorPuntaje = this.puntaje;
-
-        if (this.flag && this.id) {
-          this.servicioUsuario.actualizarPuntajeMaximo(this.id, this.mejorPuntaje).subscribe({
-            next: () => {
-              this.cargarTop3();
-            },
-            error: (e) => this.feedback.error(e.message)
-          });
-        }
-      }
-
-      this.puntaje = 0;
-      this.opcionesDesHabilitadas = true;
-      setTimeout(() => this.reiniciarJuego(), 2000);
-      return;
-    }
-
-    this.mensaje = 'mensajes.juegoIncorrecto';
-  }
-
-  reiniciarJuego() {
-    this.intentos = 0;
+  private mostrarError(mensaje: string): void {
+    this.errorJuego = mensaje;
+    this.pregunta = null;
+    this.opciones = [];
     this.mensaje = '';
+  }
 
-    if (!this.errorJuego && this.arregloPaises.length >= 4) {
-      this.generarPregunta();
-    }
+  /** setTimeout que se cancela solo si se sale de la página antes de que se cumpla. */
+  private esperar(accion: () => void, ms: number): void {
+    const temporizador = setTimeout(() => {
+      this.temporizadores = this.temporizadores.filter(t => t !== temporizador);
+      accion();
+    }, ms);
+    this.temporizadores.push(temporizador);
   }
 }

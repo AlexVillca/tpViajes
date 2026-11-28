@@ -1,5 +1,6 @@
-import { Component, AfterViewInit, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, AfterViewInit, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import * as L from 'leaflet';
+import { escaparHtml } from '../../core/utils/html.util';
 
 // El ícono por defecto de Leaflet busca sus imágenes (y la sombra) con una ruta que el build de Angular
 // no incluye: se copian a assets/leaflet (angular.json) y se le indica dónde están.
@@ -10,9 +11,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'assets/leaflet/marker-shadow.png'
 });
 
-const escaparHtml = (texto: string) =>
-  texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 /** Mapa chico que ubica un único punto (el país) con su bandera en un popup. Se usa en el detalle del país. */
 @Component({
   selector: 'app-map',
@@ -20,7 +18,7 @@ const escaparHtml = (texto: string) =>
   standalone: true,
   templateUrl: './map.component.html'
 })
-export class MapComponent implements AfterViewInit, OnChanges {
+export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() lat!: number;
   @Input() lon!: number;
   @Input() nombre!: string;
@@ -55,6 +53,12 @@ export class MapComponent implements AfterViewInit, OnChanges {
 
   ngAfterViewInit(): void {
     this.initMap();
+  }
+
+  // Al salir de la página se destruye el mapa: libera sus capas y los eventos que Leaflet registró.
+  ngOnDestroy(): void {
+    this.map?.remove();
+    this.map = undefined;
   }
 
   ngOnChanges(changes: SimpleChanges): void {

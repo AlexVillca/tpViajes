@@ -9,6 +9,8 @@ interface GeoResult {
   latitude: number;
   longitude: number;
   country_code?: string;
+  /** Zona horaria del lugar, por ejemplo "Europe/Madrid". */
+  timezone?: string;
 }
 interface GeoResponse {
   results?: GeoResult[];
@@ -70,6 +72,17 @@ export class ClimaService {
         }
         return buildHttpError(error, 'mensajes.obtenerClima');
       })
+    );
+  }
+
+  /**
+   * Zona horaria (por ejemplo "Europe/Madrid") de una ciudad de un país, con el mismo buscador de lugares
+   * que usa el clima. Solo acepta un resultado de ese país; si no lo encuentra, devuelve null.
+   */
+  zonaHorariaDe(ciudad: string, codigoPais: string): Observable<string | null> {
+    const url = `${this.geoUrl}?name=${encodeURIComponent(ciudad)}&count=10&language=es&format=json`;
+    return this.http.get<GeoResponse>(url).pipe(
+      map(resp => resp.results?.find(r => r.country_code?.toUpperCase() === codigoPais.toUpperCase())?.timezone ?? null)
     );
   }
 

@@ -1,0 +1,42 @@
+<p class="m-0 mb-4 text-sm text-tinta-suave">{{ 'admin.mensajes.ayuda' | translate }}</p>
+
+@if (!cargando && !error && mensajes.length) {
+  <p class="m-0 mb-4 text-sm tabular-nums text-tinta-suave" aria-live="polite">
+    {{ (hayMas ? 'admin.mostrando' : 'admin.mensajes.cantidad') | translate: { n: mensajes.length } }}
+  </p>
+}
+
+@if (cargando) {
+  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+} @else if (error) {
+  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+} @else if (!mensajes.length) {
+  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.mensajes.vacio' | translate }}</p>
+} @else {
+  <ul class="m-0 list-none space-y-3 p-0">
+    @for (m of mensajes; track m.id) {
+      <li class="panel m-0 flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <p class="m-0 text-xs text-tinta-suave">
+            <strong class="font-semibold text-tinta">{{ m.nombre }}</strong>
+            · <a class="enlace break-all" [href]="'mailto:' + m.email" [attr.aria-label]="'admin.mensajes.responderA' | translate: { nombre: m.nombre }">{{ m.email }}</a>
+            · {{ m.fecha | fecha }}
+          </p>
+          <p class="m-0 mt-1 whitespace-pre-line break-words text-sm text-tinta">{{ m.mensaje }}</p>
+        </div>
+        <button type="button" class="btn btn-peligro shrink-0 self-start" (click)="aBorrar = m"
+          [attr.aria-label]="'admin.mensajes.borrarDe' | translate: { nombre: m.nombre }">{{ 'admin.mensajes.borrar' | translate }}</button>
+      </li>
+    }
+  </ul>
+  @if (hayMas) {
+    <div class="mt-4 flex justify-center">
+      <button type="button" class="btn btn-secundario" (click)="cargar(true)" [disabled]="cargandoMas">{{ (cargandoMas ? 'admin.cargando' : 'admin.verMas') | translate }}</button>
+    </div>
+  }
+}
+
+@if (aBorrar) {
+  <app-pop-up-confirmar [texto]="'admin.mensajes.confirmar'" [parametros]="{ nombre: aBorrar.nombre }"
+    (confirmar)="borrar()" (cancelar)="aBorrar = null"></app-pop-up-confirmar>
+}

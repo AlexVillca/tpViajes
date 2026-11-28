@@ -5,7 +5,6 @@ import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest, map, take } from 'rxjs';
 
-import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { PaisesService } from '../../../core/service/paises.service';
 import { PopUpGuardarFavoritosComponent } from '../../favoritos/pop-up-guardar-favoritos/pop-up-guardar-favoritos.component';
@@ -33,17 +32,12 @@ export class CiudadDetailComponent implements OnInit{
     map(([pais, ciudad]) => pais && ciudad && pais.ciudades?.some(item => item.nombre === ciudad.nombre)
       ? '/pais' : '/paises')
   );
-  idus = inject(IdUsuarioService);
-  usuarioLogueado = false;
   private route = inject(ActivatedRoute);
   private paisesService = inject(PaisesService);
   cargando = false;
 
   ngOnInit(){
     window.scrollTo(0, 0);
-    this.idus.id$.subscribe(id => {
-      this.usuarioLogueado = !!id;
-    });
     this.cargarDesdeRuta();
   }
   constructor(private ciudadDataService: CiudadDataService, private router: Router) { }

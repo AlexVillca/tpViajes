@@ -3,12 +3,12 @@
 
     <div class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-5">
     <aside class="order-2 min-w-0 space-y-4" [attr.aria-label]="'juego.puntuacionYRanking' | translate">
-    <ul class="m-0 grid -translate-y-5 list-none grid-cols-2 gap-3 p-0 opacity-0 transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100" [ngClass]="{'visible': paisAleatorio}" [attr.aria-label]="'juego.puntuacion' | translate">
+    <ul class="m-0 grid -translate-y-5 list-none grid-cols-2 gap-3 p-0 opacity-0 transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100" [ngClass]="{'visible': pregunta}" [attr.aria-label]="'juego.puntuacion' | translate">
         <li class="min-w-0 rounded-2xl border border-solid border-marca bg-marca p-4 text-center text-sm font-semibold text-white shadow-sm">{{ 'juego.puntajeActual' | translate }} <span class="mt-1 block text-3xl font-bold tabular-nums" aria-live="polite">{{ puntaje }}</span></li>
         <li class="min-w-0 rounded-2xl border border-solid border-superficie-resalte bg-superficie-clara p-4 text-center text-sm font-semibold text-marca-texto shadow-sm">{{ 'juego.mejorPuntaje' | translate }} <span class="mt-1 block text-3xl font-bold tabular-nums" aria-live="polite">{{ mejorPuntaje }}</span></li>
       </ul>
 
-  <ul class="m-0 grid -translate-y-5 list-none grid-cols-1 gap-3 rounded-3xl border border-solid border-white/80 bg-white/90 p-4 opacity-0 shadow-sm transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100 sm:grid-cols-3 lg:grid-cols-1" [ngClass]="{'visible': paisAleatorio}" [attr.aria-label]="'juego.ranking' | translate">
+  <ul class="m-0 grid -translate-y-5 list-none grid-cols-1 gap-3 rounded-3xl border border-solid border-white/80 bg-white/90 p-4 opacity-0 shadow-sm transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100 sm:grid-cols-3 lg:grid-cols-1" [ngClass]="{'visible': pregunta}" [attr.aria-label]="'juego.ranking' | translate">
     <li class="text-base font-bold text-tinta sm:col-span-3 lg:col-span-1">{{ 'juego.historico' | translate }}</li>
     <li class="min-w-0 break-words rounded-xl border border-solid border-superficie-linea bg-superficie p-3 text-sm font-medium leading-relaxed text-tinta-suave [overflow-wrap:anywhere]" *ngFor="let u of topUsuarios; let i = index">
       {{ 'juego.puntos' | translate: { posicion: i + 1, nombre: u.username || ('juego.usuario' | translate), puntos: u.mejorPuntaje || 0 } }}
@@ -23,8 +23,8 @@
 
     <p class="m-0 rounded-2xl border border-solid border-peligro-borde bg-peligro-fondo p-4 text-center text-sm leading-relaxed text-peligro-oscuro" *ngIf="errorJuego" role="alert">{{ errorJuego | translate }}</p>
 
-    <div *ngIf="!errorJuego && paisAleatorio" class="mx-auto flex h-[110px] w-[150px] translate-y-5 items-center justify-center opacity-0 transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100 min-[481px]:h-[150px] min-[481px]:w-[200px]" [ngClass]="{'visible': banderaVisible}">
-        <img class="block max-h-full max-w-full rounded-lg shadow-sm" [src]="paisAleatorio.bandera" [alt]="'juego.bandera' | translate">
+    <div *ngIf="!errorJuego && pregunta" class="mx-auto flex h-[110px] w-[150px] translate-y-5 items-center justify-center opacity-0 transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100 min-[481px]:h-[150px] min-[481px]:w-[200px]" [ngClass]="{'visible': banderaVisible}">
+        <img class="block max-h-full max-w-full rounded-lg shadow-sm" [src]="pregunta.bandera" [alt]="'juego.bandera' | translate">
     </div>
 
     <div *ngIf="!errorJuego && opciones.length > 0" class="mt-4 flex translate-y-5 flex-col items-center justify-center opacity-0 transition-[opacity,transform] duration-[600ms] ease-out [&.visible]:translate-y-0 [&.visible]:opacity-100" [ngClass]="{'visible': opciones.length > 0}">
@@ -34,11 +34,11 @@
                 <button
                     class="h-full min-h-14 [transition:transform_0.2s,background-color_0.3s,box-shadow_0.2s,opacity_0.6s_ease-out] motion-reduce:transition-none w-full cursor-pointer break-words rounded-xl border border-solid border-superficie-borde bg-superficie px-5 py-3 text-base font-semibold leading-snug text-marca-texto [overflow-wrap:anywhere] hover:scale-105 hover:bg-superficie-hover hover:shadow-[0_8px_10px_rgba(0,0,0,0.726)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marca-foco active:scale-100 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 [&.correcto]:border-exito-vivo [&.correcto]:!bg-exito-vivo [&.correcto]:text-white [&.incorrecto]:border-peligro-vivo [&.incorrecto]:!bg-peligro-vivo [&.incorrecto]:text-white"
                     type="button"
-                    [ngClass]="{'correcto': opcion === paisAleatorio && opcionesDesHabilitadas, 'incorrecto': opcion !== paisAleatorio && opcionesDesHabilitadas}"
+                    [ngClass]="{'correcto': opcion.id === respuesta && opcionesDesHabilitadas, 'incorrecto': opcion.id !== respuesta && opcionesDesHabilitadas}"
                     (click)="verificarRespuesta(opcion)"
                     [disabled]="opcionesDesHabilitadas">
                     {{ opcion | dato:'nombre' }}
-                    <span class="mt-1 block text-xs font-medium" *ngIf="opcionesDesHabilitadas">{{ (opcion === paisAleatorio ? 'juego.respuestaCorrecta' : 'juego.respuestaIncorrecta') | translate }}</span>
+                    <span class="mt-1 block text-xs font-medium" *ngIf="opcionesDesHabilitadas">{{ (opcion.id === respuesta ? 'juego.respuestaCorrecta' : 'juego.respuestaIncorrecta') | translate }}</span>
                 </button>
             </li>
         </ul>

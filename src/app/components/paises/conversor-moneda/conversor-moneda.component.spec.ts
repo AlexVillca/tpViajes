@@ -38,4 +38,19 @@ describe('ConversorMonedaComponent', () => {
     expect(component.monedaDestino).toBe('ARS');
     expect(component.tasa).toBe(1);
   });
+
+  it('si cambia el país sin salir de la página, toma la moneda nueva y descarta el pedido anterior', () => {
+    fixture.componentRef.setInput('monedaPais', 'Peso argentino (ARS)');
+    fixture.detectChanges();
+    const anterior = httpMock.expectOne(`${environment.currencyApiUrl}/ARS`);
+
+    fixture.componentRef.setInput('monedaPais', 'Peso chileno (CLP)');
+    fixture.detectChanges();
+
+    expect(anterior.cancelled).toBeTrue();
+    httpMock.expectOne(`${environment.currencyApiUrl}/ARS`)
+      .flush({ result: 'success', base_code: 'ARS', time_last_update_utc: 'hoy', rates: { ARS: 1, CLP: 1.05 } });
+    expect(component.monedaDestino).toBe('CLP');
+    expect(component.tasa).toBe(1.05);
+  });
 });

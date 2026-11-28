@@ -1,6 +1,8 @@
-import { Component, Input, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, OnDestroy, SimpleChanges, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { catchError, of, Subscription } from 'rxjs';
 import { RestCountriesService, PaisInfo } from '../../../core/service/rest-countries.service';
+import { ClimaService } from '../../../core/service/clima.service';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { NumeroPipe } from '../../../core/i18n/idioma.pipes';
@@ -39,38 +41,93 @@ const REGIONES_ES: Record<string, string> = {
   'Polynesia': 'Polinesia'
 };
 
+/**
+ * Minutos de desfase con UTC que tiene una zona horaria en una fecha (con horario de verano incluido), o null
+ * si el navegador no conoce la zona. Lee la fecha en esa zona y la compara con la misma fecha en UTC.
+ */
+export function desfaseEn(zona: string, fecha: Date): number | null {
+  try {
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: zona, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'
+    }).formatToParts(fecha);
+    const valor = (tipo: string) => Number(partes.find(p => p.type === tipo)?.value);
+    const enLaZona = Date.UTC(valor('year'), valor('month') - 1, valor('day'), valor('hour'), valor('minute'));
+    const enUtc = Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate(), fecha.getUTCHours(), fecha.getUTCMinutes());
+    return Math.round((enLaZona - enUtc) / 60000);
+  } catch {
+    return null;
+  }
+}
+
+/** "UTC-03:00", "UTC+05:30" o "UTC" a partir de los minutos de desfase. */
+export function textoDesfase(minutos: number): string {
+  if (minutos === 0) return 'UTC';
+  const abs = Math.abs(minutos);
+  return `UTC${minutos < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+}
+
 @Component({
   selector: 'app-info-pais',
   standalone: true,
   imports: [CommonModule, TranslatePipe, NumeroPipe],
   templateUrl: './info-pais.component.html'
 })
-export class InfoPaisComponent implements OnInit, OnDestroy {
+export class InfoPaisComponent implements OnInit, OnChanges, OnDestroy {
   @Input() codigo?: string;
 
   private rest = inject(RestCountriesService);
+  private clima = inject(ClimaService);
   private idioma = inject(IdiomaService);
 
   info: PaisInfo | null = null;
   cargando = false;
   error: string | null = null;
 
-  /** Hora actual en el destino (HH:MM) y diferencia en horas respecto a la del usuario. */
+  /** Hora actual en el destino (HH:MM), su desfase ("UTC-03:00") y la diferencia en horas con la del usuario. */
   horaLocal = '';
+  zonaActual = '';
   diferenciaHoras = 0;
+  /** Zona horaria real de la capital (por ejemplo "Europe/Madrid"), con su horario de verano. */
+  private zonaHoraria: string | null = null;
   private reloj?: ReturnType<typeof setInterval>;
+  private pedido?: Subscription;
 
   ngOnInit(): void {
+    this.cargar();
+  }
+
+  // La ficha no se vuelve a crear si cambia el país sin salir de la página (por ejemplo, con "Atrás"):
+  // por eso, cuando cambia el código, se vuelve a cargar todo.
+  ngOnChanges(cambios: SimpleChanges): void {
+    if (cambios['codigo'] && !cambios['codigo'].firstChange) this.cargar();
+  }
+
+  ngOnDestroy(): void {
+    this.pedido?.unsubscribe();
+    if (this.reloj) clearInterval(this.reloj);
+  }
+
+  private cargar(): void {
+    // Lo del país anterior se borra y su pedido se cancela, para que una respuesta tardía no lo pise.
+    this.pedido?.unsubscribe();
+    if (this.reloj) clearInterval(this.reloj);
+    this.info = null;
+    this.horaLocal = '';
+    this.zonaHoraria = null;
+    this.error = null;
     if (!this.codigo) {
+      this.cargando = false;
       this.error = 'mensajes.sinCodigoPais';
       return;
     }
+    const codigo = this.codigo;
     this.cargando = true;
-    this.rest.getInfoPais(this.codigo).subscribe({
+    this.pedido = this.rest.getInfoPais(codigo).subscribe({
       next: (data) => {
         this.info = data;
         this.cargando = false;
         this.iniciarReloj();
+        if (data) this.buscarZonaHoraria(data.capital, codigo);
       },
       error: (err) => {
         this.error = err?.message ?? 'mensajes.obtenerInformacion';
@@ -79,13 +136,27 @@ export class InfoPaisComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void {
-    if (this.reloj) clearInterval(this.reloj);
+  /**
+   * Busca la zona horaria real de la capital, que sabe cuándo hay horario de verano. Mientras tanto (o si no
+   * se encuentra) el reloj usa el desfase fijo que da REST Countries.
+   */
+  private buscarZonaHoraria(capital: string, codigo: string): void {
+    if (!capital) return;
+    this.pedido = this.clima.zonaHorariaDe(capital, codigo).pipe(catchError(() => of(null))).subscribe(zona => {
+      if (!zona || desfaseEn(zona, new Date()) === null) return;
+      this.zonaHoraria = zona;
+      this.actualizarHora();
+    });
   }
 
   private iniciarReloj(): void {
     this.actualizarHora();
     this.reloj = setInterval(() => this.actualizarHora(), 30000);
+  }
+
+  /** Nombre de la capital cuando la hora es la de su zona real (para el título "Hora en ..."). */
+  get ciudadDeLaHora(): string {
+    return this.zonaHoraria ? this.info?.capital ?? '' : '';
   }
 
   /** Minutos de desfase respecto a UTC de la primera zona horaria ("UTC+01:00" -> 60). */
@@ -99,13 +170,16 @@ export class InfoPaisComponent implements OnInit, OnDestroy {
   }
 
   private actualizarHora(): void {
-    const off = this.offsetDestinoMin();
+    const ahora = new Date();
+    const off = (this.zonaHoraria ? desfaseEn(this.zonaHoraria, ahora) : null) ?? this.offsetDestinoMin();
     if (off === null) { this.horaLocal = ''; return; }
     // El epoch desplazado por el offset, leído en UTC, da la hora de pared del destino.
-    const d = new Date(Date.now() + off * 60000);
+    const d = new Date(ahora.getTime() + off * 60000);
     this.horaLocal = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-    const offUsuario = -new Date().getTimezoneOffset();
-    this.diferenciaHoras = Math.round((off - offUsuario) / 60);
+    this.zonaActual = textoDesfase(off);
+    const offUsuario = -ahora.getTimezoneOffset();
+    // En medias horas: India (+05:30) da 8,5 h de diferencia con Argentina, no 9.
+    this.diferenciaHoras = Math.round((off - offUsuario) / 30) / 2;
   }
 
   region(nombre: string): string {
