@@ -11,9 +11,20 @@ import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-con
 type EstadoImagen = 'ok' | 'rota' | 'sin';
 interface ImagenRota { pais: Pais; ciudad: string; atraccion: string; }
 
-/** Campos de texto del país que se pueden editar, en el orden en que se muestran. */
-const CAMPOS_PAIS = ['capital', 'moneda', 'idiomaOficial', 'continente', 'clima', 'gastronomia', 'cultura', 'seguridad', 'transporte'] as const;
+/**
+ * Textos del país, en el orden en que se muestran. Cada uno se edita en español y en inglés, uno al lado
+ * del otro. El nombre en español no se edita (se muestra como referencia); su versión en inglés sí.
+ */
+const CAMPOS_PAIS = ['nombre', 'nombreOficial', 'capital', 'moneda', 'idiomaOficial', 'continente', 'clima', 'gastronomia', 'cultura', 'seguridad', 'transporte'] as const;
 type CampoPais = typeof CAMPOS_PAIS[number];
+/** Textos de cada ciudad que se editan en los dos idiomas (el nombre va aparte). */
+const CAMPOS_CIUDAD = ['actividades', 'consejos', 'comentarios'] as const;
+type CampoCiudad = typeof CAMPOS_CIUDAD[number];
+/** Textos de cada atracción que se editan en los dos idiomas (la dirección va aparte, porque está dentro de "ubicacion"). */
+const CAMPOS_ATRACCION = ['nombre', 'tipo', 'descripcion', 'horario'] as const;
+type CampoAtraccion = typeof CAMPOS_ATRACCION[number];
+/** Máximo de caracteres de cada texto, igual que valida el backend. */
+const LARGOS: Record<string, number> = { nombre: 160, tipo: 300, horario: 300, direccion: 300 };
 
 /** Prueba si una imagen carga en el navegador (con tiempo máximo), igual que la vería un visitante. */
 export function probarImagen(url: string | undefined, tiempoMs = 15000): Promise<EstadoImagen> {
@@ -30,7 +41,9 @@ export function probarImagen(url: string | undefined, tiempoMs = 15000): Promise
 /**
  * Catálogo: lista de países (con buscador y estado oculto/visible) y editor del país elegido.
  * Se edita un borrador; "Guardar" manda el país completo y "Descartar" vuelve a lo guardado.
- * El nombre de una ciudad no se edita porque comentarios, valoraciones y favoritos se enlazan por él.
+ * Cada texto se carga a mano en español y en inglés (si el inglés queda vacío, la app muestra el español).
+ * El nombre de una ciudad ya guardada no se edita porque comentarios, valoraciones y favoritos se enlazan
+ * por él; el de una ciudad recién agregada sí, hasta que se guarda.
  */
 @Component({
   selector: 'app-admin-catalogo',
@@ -45,7 +58,11 @@ export class AdminCatalogoComponent implements OnInit {
   @Output() cambio = new EventEmitter<void>();
 
   readonly camposPais = CAMPOS_PAIS;
-  readonly camposLargos: CampoPais[] = ['clima', 'gastronomia', 'cultura', 'seguridad', 'transporte'];
+  readonly camposCiudad = CAMPOS_CIUDAD;
+  readonly camposAtraccion = CAMPOS_ATRACCION;
+  readonly camposLargos: string[] = ['clima', 'gastronomia', 'cultura', 'seguridad', 'transporte', 'actividades', 'consejos', 'comentarios', 'descripcion'];
+  /** Ciudades agregadas en este borrador y todavía sin guardar: son las únicas cuyo nombre se puede escribir. */
+  private ciudadesNuevas = new WeakSet<Ciudad>();
 
   paises: Pais[] = [];
   cargando = true;
@@ -90,8 +107,12 @@ export class AdminCatalogoComponent implements OnInit {
     return !!this.borrador && JSON.stringify(this.borrador) !== JSON.stringify(this.original);
   }
 
-  esLargo(campo: CampoPais): boolean {
+  esLargo(campo: string): boolean {
     return this.camposLargos.includes(campo);
+  }
+
+  largoMaximo(campo: string): number {
+    return LARGOS[campo] ?? (this.esLargo(campo) ? 3000 : 300);
   }
 
   /** Acceso tipado a un texto del país para el formulario. */
@@ -100,7 +121,74 @@ export class AdminCatalogoComponent implements OnInit {
   }
 
   setTextoPais(campo: CampoPais, valor: string): void {
-    if (this.borrador) (this.borrador as unknown as Record<string, unknown>)[campo] = valor;
+    if (this.borrador && campo !== 'nombre') (this.borrador as unknown as Record<string, unknown>)[campo] = valor;
+  }
+
+  /** Texto en inglés de un país, una ciudad o una atracción (vacío si todavía no tiene). */
+  textoEn(objeto: { en?: object } | null | undefined, campo: string): string {
+    const valor = (objeto?.en as Record<string, unknown> | undefined)?.[campo];
+    return typeof valor === 'string' ? valor : '';
+  }
+
+  /** Guarda un texto en inglés; si el objeto todavía no tenía la parte "en", se la crea. */
+  setTextoEn(objeto: { en?: object } | null | undefined, campo: string, valor: string): void {
+    if (objeto) objeto.en = { ...(objeto.en ?? {}), [campo]: valor };
+  }
+
+  textoCiudad(ciudad: Ciudad, campo: CampoCiudad): string {
+    return ciudad[campo] ?? '';
+  }
+
+  setTextoCiudad(ciudad: Ciudad, campo: CampoCiudad, valor: string): void {
+    ciudad[campo] = valor;
+  }
+
+  textoAtraccion(a: Atraccion, campo: CampoAtraccion): string {
+    return a[campo] ?? '';
+  }
+
+  setTextoAtraccion(a: Atraccion, campo: CampoAtraccion, valor: string): void {
+    a[campo] = valor;
+  }
+
+  /** La dirección vive dentro de "ubicacion", junto con las coordenadas. */
+  setDireccion(a: Atraccion, valor: string): void {
+    a.ubicacion = { direccion: valor, latitud: a.ubicacion?.latitud ?? 0, longitud: a.ubicacion?.longitud ?? 0 };
+  }
+
+  direccionEn(a: Atraccion): string {
+    return a.en?.ubicacion?.direccion ?? '';
+  }
+
+  setDireccionEn(a: Atraccion, valor: string): void {
+    a.en = { ...(a.en ?? {}), ubicacion: { ...(a.en?.ubicacion ?? {}), direccion: valor } };
+  }
+
+  /** Visa: si hace falta (sí/no) y su descripción en los dos idiomas. Se conservan los otros datos que tenga. */
+  setVisaNecesaria(necesaria: boolean): void {
+    if (this.borrador) this.borrador.visa = { descripcion: '', ...(this.borrador.visa ?? {}), necesaria };
+  }
+
+  setVisaDescripcion(descripcion: string): void {
+    if (this.borrador) this.borrador.visa = { necesaria: false, ...(this.borrador.visa ?? {}), descripcion };
+  }
+
+  setVisaDescripcionEn(descripcion: string): void {
+    if (this.borrador) this.borrador.en = { ...(this.borrador.en ?? {}), visa: { ...(this.borrador.en?.visa ?? {}), descripcion } };
+  }
+
+  esNueva(ciudad: Ciudad): boolean {
+    return this.ciudadesNuevas.has(ciudad);
+  }
+
+  /** Agrega una ciudad vacía al borrador, la deja elegida y lleva el foco a su nombre. */
+  agregarCiudad(): void {
+    if (!this.borrador) return;
+    const ciudad: Ciudad = { nombre: '', infoWikipedia: '', actividades: '', consejos: '', comentarios: '', atracciones: [], en: {} };
+    this.ciudadesNuevas.add(ciudad);
+    this.borrador.ciudades = [...(this.borrador.ciudades ?? []), ciudad];
+    this.ciudadIndice = this.borrador.ciudades.length - 1;
+    setTimeout(() => document.getElementById('ciudad-nombre')?.focus());
   }
 
   elegir(pais: Pais): void {
@@ -119,7 +207,10 @@ export class AdminCatalogoComponent implements OnInit {
   }
 
   descartar(): void {
-    if (this.original) this.borrador = structuredClone(this.original);
+    if (!this.original) return;
+    this.borrador = structuredClone(this.original);
+    // Si se descartó una ciudad recién agregada, se vuelve a una que exista.
+    this.ciudadIndice = Math.min(this.ciudadIndice, Math.max(0, (this.borrador.ciudades?.length ?? 1) - 1));
   }
 
   /** Ocultar o mostrar se guarda en el momento (no depende de "Guardar"). */
@@ -140,7 +231,10 @@ export class AdminCatalogoComponent implements OnInit {
     const borrador = this.borrador;
     if (!borrador?.id || !this.hayCambios || this.guardando) return;
     const cambios: CambiosPais = { ciudades: borrador.ciudades ?? [] };
-    for (const campo of CAMPOS_PAIS) (cambios as Record<string, unknown>)[campo] = borrador[campo] ?? '';
+    // El nombre en español no se manda: no se edita desde el panel.
+    for (const campo of CAMPOS_PAIS.filter(c => c !== 'nombre')) (cambios as Record<string, unknown>)[campo] = borrador[campo] ?? '';
+    if (borrador.en) cambios.en = borrador.en;
+    if (borrador.visa) cambios.visa = borrador.visa;
     this.guardando = true;
     this.admin.actualizarPais(borrador.id, cambios).subscribe({
       next: guardado => {

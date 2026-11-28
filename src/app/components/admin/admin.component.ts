@@ -4,16 +4,20 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { AdminService, ResumenAdmin } from '../../core/service/admin.service';
 import { AdminCatalogoComponent } from './admin-catalogo/admin-catalogo.component';
 import { AdminComentariosComponent } from './admin-comentarios/admin-comentarios.component';
+import { AdminReportesComponent } from './admin-reportes/admin-reportes.component';
+import { AdminUsuariosComponent } from './admin-usuarios/admin-usuarios.component';
+import { AdminEstadisticasComponent } from './admin-estadisticas/admin-estadisticas.component';
 import { AdminRegistroComponent } from './admin-registro/admin-registro.component';
 import { NumeroPipe } from '../../core/i18n/idioma.pipes';
 
-type Pestania = 'catalogo' | 'comentarios' | 'registro';
+type Pestania = 'catalogo' | 'comentarios' | 'reportes' | 'usuarios' | 'estadisticas' | 'registro';
 
-/** Panel de administración: números generales y pestañas de catálogo, comentarios y registro de cambios. */
+/** Panel de administración: números generales y una pestaña por tarea (catálogo, moderación, usuarios, gráficos y registro). */
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, NumeroPipe, AdminCatalogoComponent, AdminComentariosComponent, AdminRegistroComponent],
+  imports: [CommonModule, TranslatePipe, NumeroPipe, AdminCatalogoComponent, AdminComentariosComponent, AdminReportesComponent,
+    AdminUsuariosComponent, AdminEstadisticasComponent, AdminRegistroComponent],
   templateUrl: './admin.component.html'
 })
 export class AdminComponent implements OnInit {
@@ -22,7 +26,7 @@ export class AdminComponent implements OnInit {
   resumen: ResumenAdmin | null = null;
   errorResumen = '';
   pestania: Pestania = 'catalogo';
-  readonly pestanias: Pestania[] = ['catalogo', 'comentarios', 'registro'];
+  readonly pestanias: Pestania[] = ['catalogo', 'comentarios', 'reportes', 'usuarios', 'estadisticas', 'registro'];
 
   ngOnInit(): void {
     window.scrollTo(0, 0);

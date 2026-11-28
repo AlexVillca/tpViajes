@@ -11,6 +11,8 @@ export interface ResumenAdmin {
   valoraciones: number;
   paises: number;
   paisesOcultos: number;
+  /** Comentarios con al menos un reporte sin revisar. */
+  reportes: number;
 }
 
 export interface ComentarioAdmin {
@@ -33,9 +35,40 @@ export interface AccionRegistro {
   fecha: string;
 }
 
+/** Un comentario con reportes pendientes: cuántos tiene y cuándo llegó el último. */
+export interface ComentarioReportado extends ComentarioAdmin {
+  reportes: number;
+  ultimoReporte: string;
+}
+
+/** Una cuenta vista desde el panel: sin email ni contraseña. */
+export interface UsuarioAdmin {
+  id: string;
+  username: string;
+  rol: 'admin' | 'usuario';
+  alta: string;
+  mejorPuntaje: number;
+  comentarios: number;
+  valoraciones: number;
+  /** Segundos que le faltan para poder volver a intentar entrar (0 si no está frenada). */
+  bloqueoSegundos: number;
+}
+
+export interface CiudadGuardada { ciudad: string; paisId: string | null; pais: string; cuentas: number; }
+export interface CiudadValorada { ciudad: string; paisId: string; pais: string; promedio: number; votos: number; }
+export interface CantidadPorMes { mes: string; cantidad: number; }
+
+/** Datos de los gráficos del panel. */
+export interface EstadisticasAdmin {
+  ciudadesMasGuardadas: CiudadGuardada[];
+  ciudadesMejorValoradas: CiudadValorada[];
+  comentariosPorMes: CantidadPorMes[];
+  registrosPorMes: CantidadPorMes[];
+}
+
 /** Cambios que acepta el backend para un país (todos opcionales). */
 export type CambiosPais = Partial<Pick<Pais, 'nombre' | 'nombreOficial' | 'capital' | 'idiomaOficial' | 'moneda' | 'continente' |
-  'clima' | 'gastronomia' | 'cultura' | 'seguridad' | 'transporte' | 'visible' | 'ciudades'>>;
+  'clima' | 'gastronomia' | 'cultura' | 'seguridad' | 'transporte' | 'visible' | 'ciudades' | 'en' | 'visa'>>;
 
 // Un 400 del backend trae un texto que dice qué dato no es válido: se muestra ese texto.
 function errorAdmin(error: HttpErrorResponse, clave: string) {
@@ -82,6 +115,38 @@ export class AdminService {
 
   getRegistro(): Observable<AccionRegistro[]> {
     return this.http.get<AccionRegistro[]>(`${this.base}/registro`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
+    );
+  }
+
+  getReportes(): Observable<ComentarioReportado[]> {
+    return this.http.get<ComentarioReportado[]>(`${this.base}/reportes`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
+    );
+  }
+
+  /** Descarta los reportes de un comentario: el comentario sigue publicado. */
+  descartarReportes(comentarioId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/reportes/${encodeURIComponent(comentarioId)}`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.guardar'))
+    );
+  }
+
+  getUsuarios(): Observable<UsuarioAdmin[]> {
+    return this.http.get<UsuarioAdmin[]>(`${this.base}/usuarios`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
+    );
+  }
+
+  /** Borra el contador de intentos fallidos de una cuenta frenada para que pueda volver a entrar. */
+  desbloquearUsuario(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/usuarios/${encodeURIComponent(id)}/bloqueo`).pipe(
+      catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.guardar'))
+    );
+  }
+
+  getEstadisticas(): Observable<EstadisticasAdmin> {
+    return this.http.get<EstadisticasAdmin>(`${this.base}/estadisticas`).pipe(
       catchError((error: HttpErrorResponse) => errorAdmin(error, 'admin.errores.cargar'))
     );
   }

@@ -7,10 +7,11 @@
     <p class="m-0 mb-4 text-sm text-peligro" role="alert">{{ errorResumen | translate }}</p>
   }
   @if (resumen) {
-    <dl class="m-0 mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <dl class="m-0 mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       @for (dato of [
         { clave: 'admin.resumen.usuarios', valor: resumen.usuarios },
         { clave: 'admin.resumen.comentarios', valor: resumen.comentarios },
+        { clave: 'admin.resumen.reportes', valor: resumen.reportes },
         { clave: 'admin.resumen.valoraciones', valor: resumen.valoraciones },
         { clave: 'admin.resumen.paises', valor: resumen.paises },
         { clave: 'admin.resumen.ocultos', valor: resumen.paisesOcultos }
@@ -39,6 +40,9 @@
     @switch (pestania) {
       @case ('catalogo') { <app-admin-catalogo (cambio)="cargarResumen()"></app-admin-catalogo> }
       @case ('comentarios') { <app-admin-comentarios (cambio)="cargarResumen()"></app-admin-comentarios> }
+      @case ('reportes') { <app-admin-reportes (cambio)="cargarResumen()"></app-admin-reportes> }
+      @case ('usuarios') { <app-admin-usuarios></app-admin-usuarios> }
+      @case ('estadisticas') { <app-admin-estadisticas></app-admin-estadisticas> }
       @case ('registro') { <app-admin-registro></app-admin-registro> }
     }
   </section>

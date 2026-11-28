@@ -1,8 +1,8 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { Comentario } from '../../models/interface/pais.interface';
-import { catchError, Observable } from 'rxjs';
+import { catchError, Observable, throwError } from 'rxjs';
 import { buildHttpError } from '../utils/http-error.util';
 
 /** Acceso a la API de comentarios: listar, crear, editar y borrar comentarios de una ciudad. */
@@ -38,6 +38,15 @@ export class ComentariosService {
   deleteComentario(id: string): Observable<void> {
     return this.http.delete<void>(`${this.apiUrl}/${id}`).pipe(
       catchError(error => buildHttpError(error, 'mensajes.eliminarComentario'))
+    );
+  }
+
+  /** Reporta un comentario ajeno para que lo revise un admin. Si ya lo había reportado, el error lo dice. */
+  reportarComentario(id: string): Observable<void> {
+    return this.http.post<void>(`${this.apiUrl}/${encodeURIComponent(id)}/reportes`, {}).pipe(
+      catchError((error: HttpErrorResponse) => error.status === 409
+        ? throwError(() => new Error('comentarios.yaReportado'))
+        : buildHttpError(error, 'comentarios.errorReportar'))
     );
   }
 }

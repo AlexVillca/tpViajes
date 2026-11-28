@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject, of } from 'rxjs';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { BehaviorSubject, of, throwError } from 'rxjs';
+import { FeedbackService } from '../../../../core/service/feedback.service';
 import { ComentariosListComponent } from './comentarios-list.component';
 import { ComentariosService } from '../../../../core/service/comentarios.service';
 import { CiudadDataService } from '../../../../core/service/ciudad-data.service';
@@ -92,5 +95,77 @@ describe('ComentariosListComponent - comentarios por país', () => {
     expect(getComentarios).toHaveBeenCalledWith('es', 'Córdoba');
     expect(fixture.nativeElement.textContent).toContain('De Córdoba (es)');
     expect(fixture.nativeElement.textContent).not.toContain('De Córdoba (ar)');
+  });
+});
+
+describe('ComentariosListComponent - reportar comentarios', () => {
+  const comentarios: Comentario[] = [
+    { id: 'propio', mensaje: 'Mi comentario', ciudad: 'Fez', paisId: 'ma', usuarioId: '1', usuario: 'yo' },
+    { id: 'ajeno', mensaje: 'Comentario de otra persona', ciudad: 'Fez', paisId: 'ma', usuarioId: '9', usuario: 'otra' }
+  ];
+
+  function crear(reportarComentario: jasmine.Spy, id: string | null = '1') {
+    const feedback = jasmine.createSpyObj('FeedbackService', ['success', 'error']);
+    TestBed.configureTestingModule({
+      imports: [ComentariosListComponent],
+      providers: [proveerTraducciones(),
+        { provide: ComentariosService, useValue: { getComentarios: () => of(comentarios), reportarComentario } },
+        { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Fez' }) } },
+        { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'ma', nombre: 'Marruecos' }) } },
+        { provide: IdUsuarioService, useValue: { id$: of(id) } },
+        { provide: FeedbackService, useValue: feedback },
+        // Con la sesión iniciada también se dibuja el formulario para comentar, que usa HttpClient.
+        provideHttpClient(), provideHttpClientTesting()
+      ]
+    });
+    const fixture = TestBed.createComponent(ComentariosListComponent);
+    fixture.detectChanges();
+    return { fixture, feedback };
+  }
+
+  const botonesReportar = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button')).filter(b => /Report/.test(b.textContent ?? ''));
+
+  it('el botón aparece solo en los comentarios ajenos y con la sesión iniciada', () => {
+    const { fixture } = crear(jasmine.createSpy());
+    const botones = botonesReportar(fixture.nativeElement);
+    expect(botones.length).toBe(1);
+    expect(botones[0].getAttribute('aria-label')).toBe('Reportar el comentario de otra');
+
+    TestBed.resetTestingModule();
+    const sinSesion = crear(jasmine.createSpy(), null);
+    expect(botonesReportar(sinSesion.fixture.nativeElement).length).toBe(0);
+  });
+
+  it('pide confirmación, manda el reporte y el botón pasa a "Reportado"', () => {
+    const reportar = jasmine.createSpy('reportarComentario').and.returnValue(of(undefined));
+    const { fixture, feedback } = crear(reportar);
+    botonesReportar(fixture.nativeElement)[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.comentarioAReportar?.id).toBe('ajeno');
+    expect(reportar).not.toHaveBeenCalled();
+
+    fixture.componentInstance.confirmarReportar();
+    fixture.detectChanges();
+    expect(reportar).toHaveBeenCalledWith('ajeno');
+    expect(feedback.success).toHaveBeenCalledWith('comentarios.reportado');
+    const boton = botonesReportar(fixture.nativeElement)[0];
+    expect(boton.textContent?.trim()).toBe('Reportado');
+    expect(boton.disabled).toBeTrue();
+  });
+
+  it('si ya lo había reportado antes, avisa y también lo marca como reportado', () => {
+    const reportar = jasmine.createSpy('reportarComentario').and.returnValue(throwError(() => new Error('comentarios.yaReportado')));
+    const { fixture, feedback } = crear(reportar);
+    fixture.componentInstance.pedirReportar(comentarios[1]);
+    fixture.componentInstance.confirmarReportar();
+    expect(feedback.error).toHaveBeenCalledWith('comentarios.yaReportado');
+    expect(fixture.componentInstance.reportados.has('ajeno')).toBeTrue();
+  });
+
+  it('no deja reportar el comentario propio', () => {
+    const { fixture } = crear(jasmine.createSpy());
+    fixture.componentInstance.pedirReportar(comentarios[0]);
+    expect(fixture.componentInstance.comentarioAReportar).toBeNull();
   });
 });

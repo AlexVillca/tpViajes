@@ -1,0 +1,61 @@
+<p class="m-0 mb-4 text-sm text-tinta-suave">{{ 'admin.usuarios.ayuda' | translate }}</p>
+
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  <label class="sr-only" for="filtro-usuarios">{{ 'admin.usuarios.filtrar' | translate }}</label>
+  <input id="filtro-usuarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" [placeholder]="'admin.usuarios.filtrar' | translate" />
+  <span class="text-sm tabular-nums text-tinta-suave" aria-live="polite">
+    {{ 'admin.usuarios.cantidad' | translate: { n: visibles.length } }}@if (frenados) { · {{ 'admin.usuarios.frenados' | translate: { n: frenados } }}}
+  </span>
+</div>
+
+@if (cargando) {
+  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+} @else if (error) {
+  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+} @else if (!visibles.length) {
+  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.usuarios.vacio' | translate }}</p>
+} @else {
+  <div class="overflow-x-auto rounded-2xl border border-solid border-superficie-linea bg-white/80">
+    <table class="w-full border-collapse text-left text-sm">
+      <caption class="sr-only">{{ 'admin.pestanias.usuarios' | translate }}</caption>
+      <thead class="bg-superficie text-xs uppercase tracking-wide text-tinta-suave">
+        <tr>
+          <th scope="col" class="px-4 py-2 font-semibold">{{ 'admin.usuarios.usuario' | translate }}</th>
+          <th scope="col" class="px-4 py-2 font-semibold">{{ 'admin.usuarios.rol' | translate }}</th>
+          <th scope="col" class="px-4 py-2 font-semibold">{{ 'admin.usuarios.alta' | translate }}</th>
+          <th scope="col" class="px-4 py-2 text-right font-semibold">{{ 'admin.usuarios.comentarios' | translate }}</th>
+          <th scope="col" class="px-4 py-2 text-right font-semibold">{{ 'admin.usuarios.valoraciones' | translate }}</th>
+          <th scope="col" class="px-4 py-2 text-right font-semibold">{{ 'admin.usuarios.puntaje' | translate }}</th>
+          <th scope="col" class="px-4 py-2 font-semibold">{{ 'admin.usuarios.estado' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (u of visibles; track u.id) {
+          <tr class="border-0 border-t border-solid border-superficie-linea">
+            <td class="px-4 py-2 font-semibold">{{ u.username }}</td>
+            <td class="px-4 py-2">{{ 'admin.usuarios.roles.' + u.rol | translate }}</td>
+            <td class="whitespace-nowrap px-4 py-2 tabular-nums text-tinta-suave">{{ u.alta | fecha }}</td>
+            <td class="px-4 py-2 text-right tabular-nums">{{ u.comentarios | numero }}</td>
+            <td class="px-4 py-2 text-right tabular-nums">{{ u.valoraciones | numero }}</td>
+            <td class="px-4 py-2 text-right tabular-nums">{{ u.mejorPuntaje | numero }}</td>
+            <td class="px-4 py-2">
+              @if (u.bloqueoSegundos > 0) {
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="rounded-full bg-peligro/15 px-2 py-0.5 text-xs font-semibold text-peligro">
+                    {{ 'admin.usuarios.frenada' | translate: { minutos: minutos(u) } }}
+                  </span>
+                  <button type="button" class="btn btn-secundario min-h-9 px-3 py-1.5 text-xs" (click)="desbloquear(u)"
+                    [disabled]="desbloqueando === u.id" [attr.aria-label]="'admin.usuarios.desbloquearA' | translate: { usuario: u.username }">
+                    {{ 'admin.usuarios.desbloquear' | translate }}
+                  </button>
+                </div>
+              } @else {
+                <span class="text-xs font-semibold text-exito">{{ 'admin.usuarios.activa' | translate }}</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

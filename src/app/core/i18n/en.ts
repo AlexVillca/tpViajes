@@ -291,7 +291,14 @@ export const en: Diccionario = {
     paginacion: 'Comments pagination',
     masNuevos: 'Newer comments',
     masViejos: 'Older comments',
-    confirmarEliminar: 'Delete this comment?'
+    confirmarEliminar: 'Delete this comment?',
+    reportar: 'Report',
+    reportadoBoton: 'Reported',
+    reportarDe: 'Report the comment by {{usuario}}',
+    confirmarReportar: 'Report this comment by {{usuario}}? An administrator will review it.',
+    reportado: 'Thank you. An administrator will review the comment.',
+    yaReportado: 'You had already reported this comment.',
+    errorReportar: 'Could not report the comment.'
   },
   favoritos: {
     titulo: 'My favorite lists',
@@ -361,16 +368,20 @@ export const en: Diccionario = {
   },
   admin: {
     titulo: 'Admin panel',
-    subtitulo: 'Catalog, comments and change log.',
+    subtitulo: 'Catalog, moderation, users, charts and change log.',
     cargando: 'Loading...',
     pestanias: {
       catalogo: 'Catalog',
       comentarios: 'Comments',
+      reportes: 'Reports',
+      usuarios: 'Users',
+      estadisticas: 'Statistics',
       registro: 'Log'
     },
     resumen: {
       usuarios: 'Users',
       comentarios: 'Comments',
+      reportes: 'Reported comments',
       valoraciones: 'Ratings',
       paises: 'Countries',
       ocultos: 'Hidden countries'
@@ -397,9 +408,26 @@ export const en: Diccionario = {
       horario: 'Opening hours',
       paginaWeb: 'Website',
       latitud: 'Latitude',
-      longitud: 'Longitude'
+      longitud: 'Longitude',
+      nombreOficial: 'Official name',
+      visa: 'Visa',
+      actividades: 'Activities',
+      consejos: 'Tips',
+      comentarios: 'Comments',
+      infoWikipedia: 'Wikipedia link',
+      direccion: 'Address'
     },
     catalogo: {
+      espanol: 'Spanish',
+      ingles: 'English',
+      ayudaIdiomas: 'Each text is entered in Spanish and in English. If the English one is left empty, the app shows the Spanish one.',
+      nombrePaisFijo: 'The Spanish name of the country is not changed from the panel.',
+      visaNecesaria: 'A visa is required',
+      agregarCiudad: 'Add city',
+      datosCiudad: 'City details',
+      nombreNuevo: 'Choose the name carefully: it cannot be changed after saving, because comments, ratings and favorites are linked by it.',
+      nombreFijo: 'The Spanish name is not changed: comments, ratings and favorites are linked by it.',
+      atracciones: 'Attractions',
       paises: 'Countries',
       buscar: 'Search country',
       oculto: 'Hidden',
@@ -441,6 +469,61 @@ export const en: Diccionario = {
       confirmar: 'Delete this comment by {{usuario}}?',
       borrado: 'Comment deleted.'
     },
+    reportes: {
+      ayuda: 'Comments that users flagged for review. You can delete the comment or, if it is fine, dismiss the reports.',
+      vacio: 'There are no reported comments.',
+      cantidad: 'Reported comments: {{n}}',
+      veces: 'Reports: {{n}}',
+      ultimo: 'latest: {{fecha}}',
+      descartar: 'Dismiss reports',
+      descartarDe: 'Dismiss the reports on the comment by {{usuario}}',
+      confirmarDescartar: 'Dismiss the reports on this comment by {{usuario}}? The comment stays published.',
+      borrado: 'Comment deleted.',
+      descartado: 'Reports dismissed: the comment stays published.'
+    },
+    usuarios: {
+      ayuda: 'Registered accounts, without sensitive data. An account is locked for 15 minutes after 10 wrong passwords; it can be unlocked earlier from here. The admin role is not changed from the panel: it is given with the db/hacer-admin.js script.',
+      filtrar: 'Search by username',
+      cantidad: 'Accounts: {{n}}',
+      frenados: 'locked: {{n}}',
+      vacio: 'No accounts to show.',
+      usuario: 'User',
+      rol: 'Role',
+      alta: 'Joined',
+      comentarios: 'Comments',
+      valoraciones: 'Ratings',
+      puntaje: 'Best score',
+      estado: 'Status',
+      roles: {
+        admin: 'Admin',
+        usuario: 'User'
+      },
+      frenada: 'Locked ({{minutos}} min left)',
+      activa: 'Active',
+      desbloquear: 'Unlock',
+      desbloquearA: 'Unlock {{usuario}}',
+      desbloqueado: 'Account unlocked: it can sign in again.'
+    },
+    estadisticas: {
+      masGuardadas: 'Most saved cities',
+      masGuardadasAyuda: 'How many accounts have each city in at least one favorites list.',
+      mejorValoradas: 'Best rated cities',
+      mejorValoradasAyuda: 'Average rating (from 1 to 5) and how many votes each one has.',
+      comentariosPorMes: 'Comments per month',
+      comentariosPorMesAyuda: 'Last 12 months: {{total}} in total.',
+      registrosPorMes: 'Sign-ups per month',
+      registrosPorMesAyuda: 'New accounts in the last 12 months: {{total}} in total.',
+      sinDatos: 'No data yet.',
+      verTabla: 'View as table',
+      ciudad: 'City',
+      pais: 'Country',
+      cuentas: 'Accounts',
+      promedio: 'Average',
+      votos: '{{n}} votes',
+      votosColumna: 'Votes',
+      mes: 'Month',
+      cantidad: 'Count'
+    },
     registro: {
       vacio: 'No actions logged yet.',
       fecha: 'Date',
@@ -451,7 +534,10 @@ export const en: Diccionario = {
         editar_pais: 'Edited a country',
         ocultar_pais: 'Hid a country',
         mostrar_pais: 'Showed a country',
-        borrar_comentario: 'Deleted a comment'
+        agregar_ciudad: 'Added a city',
+        borrar_comentario: 'Deleted a comment',
+        descartar_reportes: 'Dismissed the reports on a comment',
+        desbloquear_usuario: 'Unlocked an account'
       }
     }
   },

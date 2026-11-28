@@ -34,6 +34,11 @@ export class ComentariosListComponent implements OnInit {
 
   comentarioAEliminar: Comentario | null = null;
 
+  /** Comentario ajeno que el usuario quiere reportar (espera la confirmación). */
+  comentarioAReportar: Comentario | null = null;
+  /** Ids de los comentarios que ya reportó en esta visita: el botón pasa a decir "Reportado". */
+  reportados = new Set<string>();
+
   /** Paginación local: se muestran primero los comentarios más nuevos. */
   readonly comentariosPorPagina = 5;
   paginaActual = 1;
@@ -165,6 +170,36 @@ export class ComentariosListComponent implements OnInit {
         this.feedback.success('mensajes.comentarioEliminado');
       },
       error: (error) => {
+        this.feedback.error(error.message);
+      }
+    });
+  }
+
+  /** Solo se pueden reportar comentarios ajenos y con la sesión iniciada. */
+  puedeReportar(comentario: Comentario): boolean {
+    return this.flag && !!comentario.id && !this.esComentarioPropio(comentario);
+  }
+
+  pedirReportar(comentario: Comentario): void {
+    if (this.puedeReportar(comentario) && !this.reportados.has(comentario.id!)) {
+      this.comentarioAReportar = comentario;
+    }
+  }
+
+  confirmarReportar(): void {
+    const comentario = this.comentarioAReportar;
+    this.comentarioAReportar = null;
+    if (!comentario?.id) return;
+    const id = comentario.id;
+
+    this.cs.reportarComentario(id).subscribe({
+      next: () => {
+        this.reportados.add(id);
+        this.feedback.success('comentarios.reportado');
+      },
+      error: (error: Error) => {
+        // Si ya lo había reportado antes, el botón también queda como "Reportado".
+        if (error.message === 'comentarios.yaReportado') this.reportados.add(id);
         this.feedback.error(error.message);
       }
     });

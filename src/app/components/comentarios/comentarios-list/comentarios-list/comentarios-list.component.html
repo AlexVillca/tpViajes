@@ -79,6 +79,18 @@
               {{ 'comun.eliminar' | translate }}
             </button>
           </div>
+
+          <div class="mt-3 flex justify-end" *ngIf="puedeReportar(comentarioActual)">
+            <button
+              type="button"
+              class="btn btn-secundario min-h-9 px-3 py-1.5 text-xs"
+              [disabled]="reportados.has(comentarioActual.id!)"
+              [attr.aria-label]="'comentarios.reportarDe' | translate: { usuario: comentarioActual.usuario }"
+              (click)="pedirReportar(comentarioActual)"
+            >
+              {{ (reportados.has(comentarioActual.id!) ? 'comentarios.reportadoBoton' : 'comentarios.reportar') | translate }}
+            </button>
+          </div>
         </div>
       </li>
     </ul>
@@ -96,4 +108,12 @@
   [texto]="'comentarios.confirmarEliminar'"
   (confirmar)="confirmarEliminar()"
   (cancelar)="cancelarEliminar()"
+></app-pop-up-confirmar>
+
+<app-pop-up-confirmar
+  *ngIf="comentarioAReportar"
+  [texto]="'comentarios.confirmarReportar'"
+  [parametros]="{ usuario: comentarioAReportar.usuario }"
+  (confirmar)="confirmarReportar()"
+  (cancelar)="comentarioAReportar = null"
 ></app-pop-up-confirmar>

@@ -293,7 +293,14 @@ export const es = {
     paginacion: 'Paginación de comentarios',
     masNuevos: 'Comentarios más nuevos',
     masViejos: 'Comentarios más viejos',
-    confirmarEliminar: '¿Eliminar este comentario?'
+    confirmarEliminar: '¿Eliminar este comentario?',
+    reportar: 'Reportar',
+    reportadoBoton: 'Reportado',
+    reportarDe: 'Reportar el comentario de {{usuario}}',
+    confirmarReportar: '¿Reportar este comentario de {{usuario}}? Un administrador lo va a revisar.',
+    reportado: 'Gracias. Un administrador va a revisar el comentario.',
+    yaReportado: 'Ya habías reportado este comentario.',
+    errorReportar: 'No se pudo reportar el comentario.'
   },
   favoritos: {
     titulo: 'Mis listas favoritas',
@@ -363,16 +370,20 @@ export const es = {
   },
   admin: {
     titulo: 'Panel de administración',
-    subtitulo: 'Catálogo, comentarios y registro de cambios.',
+    subtitulo: 'Catálogo, moderación, usuarios, gráficos y registro de cambios.',
     cargando: 'Cargando...',
     pestanias: {
       catalogo: 'Catálogo',
       comentarios: 'Comentarios',
+      reportes: 'Reportes',
+      usuarios: 'Usuarios',
+      estadisticas: 'Estadísticas',
       registro: 'Registro'
     },
     resumen: {
       usuarios: 'Usuarios',
       comentarios: 'Comentarios',
+      reportes: 'Comentarios reportados',
       valoraciones: 'Valoraciones',
       paises: 'Países',
       ocultos: 'Países ocultos'
@@ -399,9 +410,26 @@ export const es = {
       horario: 'Horario',
       paginaWeb: 'Página web',
       latitud: 'Latitud',
-      longitud: 'Longitud'
+      longitud: 'Longitud',
+      nombreOficial: 'Nombre oficial',
+      visa: 'Visa',
+      actividades: 'Actividades',
+      consejos: 'Consejos',
+      comentarios: 'Comentarios',
+      infoWikipedia: 'Link de Wikipedia',
+      direccion: 'Dirección'
     },
     catalogo: {
+      espanol: 'Español',
+      ingles: 'Inglés',
+      ayudaIdiomas: 'Cada texto se carga en español y en inglés. Si el inglés queda vacío, la app muestra el español.',
+      nombrePaisFijo: 'El nombre en español del país no se cambia desde el panel.',
+      visaNecesaria: 'Hace falta visa',
+      agregarCiudad: 'Agregar ciudad',
+      datosCiudad: 'Datos de la ciudad',
+      nombreNuevo: 'Elegí bien el nombre: después de guardar ya no se puede cambiar, porque los comentarios, las valoraciones y los favoritos se enlazan por él.',
+      nombreFijo: 'El nombre en español no se cambia: los comentarios, las valoraciones y los favoritos se enlazan por él.',
+      atracciones: 'Atracciones',
       paises: 'Países',
       buscar: 'Buscar país',
       oculto: 'Oculto',
@@ -443,6 +471,61 @@ export const es = {
       confirmar: '¿Borrar este comentario de {{usuario}}?',
       borrado: 'Comentario borrado.'
     },
+    reportes: {
+      ayuda: 'Comentarios que los usuarios marcaron para revisar. Podés borrar el comentario o, si está bien, descartar los reportes.',
+      vacio: 'No hay comentarios reportados.',
+      cantidad: 'Comentarios reportados: {{n}}',
+      veces: 'Reportes: {{n}}',
+      ultimo: 'último: {{fecha}}',
+      descartar: 'Descartar reportes',
+      descartarDe: 'Descartar los reportes del comentario de {{usuario}}',
+      confirmarDescartar: '¿Descartar los reportes del comentario de {{usuario}}? El comentario sigue publicado.',
+      borrado: 'Comentario borrado.',
+      descartado: 'Reportes descartados: el comentario sigue publicado.'
+    },
+    usuarios: {
+      ayuda: 'Cuentas registradas, sin datos sensibles. Una cuenta queda frenada 15 minutos después de 10 contraseñas incorrectas; desde acá se puede desbloquear antes. El rol de administrador no se cambia desde el panel: se asigna con el script db/hacer-admin.js.',
+      filtrar: 'Buscar por nombre de usuario',
+      cantidad: 'Cuentas: {{n}}',
+      frenados: 'frenadas: {{n}}',
+      vacio: 'No hay cuentas para mostrar.',
+      usuario: 'Usuario',
+      rol: 'Rol',
+      alta: 'Alta',
+      comentarios: 'Comentarios',
+      valoraciones: 'Valoraciones',
+      puntaje: 'Mejor puntaje',
+      estado: 'Estado',
+      roles: {
+        admin: 'Admin',
+        usuario: 'Usuario'
+      },
+      frenada: 'Frenada (quedan {{minutos}} min)',
+      activa: 'Activa',
+      desbloquear: 'Desbloquear',
+      desbloquearA: 'Desbloquear a {{usuario}}',
+      desbloqueado: 'Cuenta desbloqueada: ya puede volver a entrar.'
+    },
+    estadisticas: {
+      masGuardadas: 'Ciudades más guardadas',
+      masGuardadasAyuda: 'Cuántas cuentas tienen cada ciudad en al menos una lista de favoritos.',
+      mejorValoradas: 'Ciudades mejor valoradas',
+      mejorValoradasAyuda: 'Promedio de las valoraciones (de 1 a 5) y cuántos votos tiene cada una.',
+      comentariosPorMes: 'Comentarios por mes',
+      comentariosPorMesAyuda: 'Últimos 12 meses: {{total}} en total.',
+      registrosPorMes: 'Registros por mes',
+      registrosPorMesAyuda: 'Cuentas nuevas en los últimos 12 meses: {{total}} en total.',
+      sinDatos: 'Todavía no hay datos.',
+      verTabla: 'Ver como tabla',
+      ciudad: 'Ciudad',
+      pais: 'País',
+      cuentas: 'Cuentas',
+      promedio: 'Promedio',
+      votos: '{{n}} votos',
+      votosColumna: 'Votos',
+      mes: 'Mes',
+      cantidad: 'Cantidad'
+    },
     registro: {
       vacio: 'Todavía no hay acciones registradas.',
       fecha: 'Fecha',
@@ -453,7 +536,10 @@ export const es = {
         editar_pais: 'Editó un país',
         ocultar_pais: 'Ocultó un país',
         mostrar_pais: 'Mostró un país',
-        borrar_comentario: 'Borró un comentario'
+        agregar_ciudad: 'Agregó una ciudad',
+        borrar_comentario: 'Borró un comentario',
+        descartar_reportes: 'Descartó los reportes de un comentario',
+        desbloquear_usuario: 'Desbloqueó una cuenta'
       }
     }
   },

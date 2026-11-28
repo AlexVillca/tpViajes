@@ -26,6 +26,7 @@ export class AdminRegistroComponent implements OnInit {
 
   /** Clave de traducción de la acción; si es una acción nueva sin texto, se muestra tal cual. */
   claveAccion(accion: string): string {
-    return ['editar_pais', 'ocultar_pais', 'mostrar_pais', 'borrar_comentario'].includes(accion) ? `admin.registro.acciones.${accion}` : accion;
+    const conocidas = ['editar_pais', 'ocultar_pais', 'mostrar_pais', 'agregar_ciudad', 'borrar_comentario', 'descartar_reportes', 'desbloquear_usuario'];
+    return conocidas.includes(accion) ? `admin.registro.acciones.${accion}` : accion;
   }
 }

@@ -1,0 +1,125 @@
+@if (cargando) {
+  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+} @else if (error) {
+  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+} @else if (datos) {
+  <div class="grid gap-5 lg:grid-cols-2">
+
+    <!-- Ciudades más guardadas: barras horizontales, la más larga es la de más cuentas -->
+    <figure class="panel m-0 px-4 py-4 sm:px-5">
+      <figcaption class="mb-4">
+        <h3 class="m-0 text-base font-bold text-tinta">{{ 'admin.estadisticas.masGuardadas' | translate }}</h3>
+        <p class="m-0 mt-0.5 text-xs text-tinta-suave">{{ 'admin.estadisticas.masGuardadasAyuda' | translate }}</p>
+      </figcaption>
+      @if (!datos.ciudadesMasGuardadas.length) {
+        <p class="m-0 py-4 text-center text-sm text-tinta-suave">{{ 'admin.estadisticas.sinDatos' | translate }}</p>
+      } @else {
+        <ol class="m-0 list-none space-y-2.5 p-0">
+          @for (c of datos.ciudadesMasGuardadas; track $index) {
+            <li class="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+              <span class="min-w-0 truncate" [title]="c.ciudad + ' · ' + c.pais">{{ c.ciudad }} <span class="text-tinta-suave">· {{ c.pais }}</span></span>
+              <span class="flex min-w-0 items-center gap-2 border-0 border-l border-solid border-tinta-tenue/50 py-0.5">
+                <span class="block h-4 shrink-0 rounded-r bg-marca" [style.width]="ancho(c.cuentas, maximoCuentas())" aria-hidden="true"></span>
+                <span class="shrink-0 font-semibold tabular-nums text-tinta">{{ c.cuentas | numero }}</span>
+              </span>
+            </li>
+          }
+        </ol>
+        <details class="mt-4 text-xs">
+          <summary class="cursor-pointer font-semibold text-marca-texto">{{ 'admin.estadisticas.verTabla' | translate }}</summary>
+          <table class="mt-2 w-full border-collapse text-left">
+            <thead class="text-tinta-suave"><tr><th scope="col" class="py-1 font-semibold">{{ 'admin.estadisticas.ciudad' | translate }}</th><th scope="col" class="py-1 font-semibold">{{ 'admin.estadisticas.pais' | translate }}</th><th scope="col" class="py-1 text-right font-semibold">{{ 'admin.estadisticas.cuentas' | translate }}</th></tr></thead>
+            <tbody>
+              @for (c of datos.ciudadesMasGuardadas; track $index) {
+                <tr class="border-0 border-t border-solid border-superficie-linea"><td class="py-1">{{ c.ciudad }}</td><td class="py-1">{{ c.pais }}</td><td class="py-1 text-right tabular-nums">{{ c.cuentas | numero }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </details>
+      }
+    </figure>
+
+    <!-- Ciudades mejor valoradas: la barra mide el promedio contra 5 -->
+    <figure class="panel m-0 px-4 py-4 sm:px-5">
+      <figcaption class="mb-4">
+        <h3 class="m-0 text-base font-bold text-tinta">{{ 'admin.estadisticas.mejorValoradas' | translate }}</h3>
+        <p class="m-0 mt-0.5 text-xs text-tinta-suave">{{ 'admin.estadisticas.mejorValoradasAyuda' | translate }}</p>
+      </figcaption>
+      @if (!datos.ciudadesMejorValoradas.length) {
+        <p class="m-0 py-4 text-center text-sm text-tinta-suave">{{ 'admin.estadisticas.sinDatos' | translate }}</p>
+      } @else {
+        <ol class="m-0 list-none space-y-2.5 p-0">
+          @for (c of datos.ciudadesMejorValoradas; track $index) {
+            <li class="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3 text-sm sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+              <span class="min-w-0 truncate" [title]="c.ciudad + ' · ' + c.pais">{{ c.ciudad }} <span class="text-tinta-suave">· {{ c.pais }}</span></span>
+              <span class="flex min-w-0 items-center gap-2 border-0 border-l border-solid border-tinta-tenue/50 py-0.5">
+                <span class="block h-4 shrink-0 rounded-r bg-marca" [style.width]="ancho(c.promedio, maximoValoracion, 6.5)" aria-hidden="true"></span>
+                <span class="shrink-0 whitespace-nowrap tabular-nums"><strong class="font-semibold text-tinta">{{ c.promedio | numero: '1.1-1' }}</strong>
+                  <span class="text-xs text-tinta-suave"> · {{ 'admin.estadisticas.votos' | translate: { n: c.votos } }}</span></span>
+              </span>
+            </li>
+          }
+        </ol>
+        <details class="mt-4 text-xs">
+          <summary class="cursor-pointer font-semibold text-marca-texto">{{ 'admin.estadisticas.verTabla' | translate }}</summary>
+          <table class="mt-2 w-full border-collapse text-left">
+            <thead class="text-tinta-suave"><tr><th scope="col" class="py-1 font-semibold">{{ 'admin.estadisticas.ciudad' | translate }}</th><th scope="col" class="py-1 font-semibold">{{ 'admin.estadisticas.pais' | translate }}</th><th scope="col" class="py-1 text-right font-semibold">{{ 'admin.estadisticas.promedio' | translate }}</th><th scope="col" class="py-1 text-right font-semibold">{{ 'admin.estadisticas.votosColumna' | translate }}</th></tr></thead>
+            <tbody>
+              @for (c of datos.ciudadesMejorValoradas; track $index) {
+                <tr class="border-0 border-t border-solid border-superficie-linea"><td class="py-1">{{ c.ciudad }}</td><td class="py-1">{{ c.pais }}</td><td class="py-1 text-right tabular-nums">{{ c.promedio | numero: '1.1-1' }}</td><td class="py-1 text-right tabular-nums">{{ c.votos | numero }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </details>
+      }
+    </figure>
+
+    <ng-container *ngTemplateOutlet="porMes; context: { lista: datos.comentariosPorMes, titulo: 'admin.estadisticas.comentariosPorMes', ayuda: 'admin.estadisticas.comentariosPorMesAyuda' }"></ng-container>
+    <ng-container *ngTemplateOutlet="porMes; context: { lista: datos.registrosPorMes, titulo: 'admin.estadisticas.registrosPorMes', ayuda: 'admin.estadisticas.registrosPorMesAyuda' }"></ng-container>
+  </div>
+}
+
+<!-- Columnas por mes: una por cada uno de los últimos 12 meses. Al pasar el mouse o con el teclado se ve el número. -->
+<ng-template #porMes let-lista="lista" let-titulo="titulo" let-ayuda="ayuda">
+  <figure class="panel m-0 px-4 py-4 sm:px-5">
+    <figcaption class="mb-4">
+      <h3 class="m-0 text-base font-bold text-tinta">{{ titulo | translate }}</h3>
+      <p class="m-0 mt-0.5 text-xs text-tinta-suave">{{ ayuda | translate: { total: (total(lista) | numero) } }}</p>
+    </figcaption>
+    @if (!total(lista)) {
+      <p class="m-0 py-4 text-center text-sm text-tinta-suave">{{ 'admin.estadisticas.sinDatos' | translate }}</p>
+    } @else {
+      <ol class="m-0 flex h-40 list-none items-stretch gap-0.5 border-0 border-b border-solid border-tinta-tenue/50 p-0 pt-5" [attr.aria-label]="titulo | translate">
+        @for (m of lista; track m.mes; let i = $index) {
+          <li class="group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-marca-foco"
+            tabindex="0" [attr.aria-label]="mes(m.mes, true) + ': ' + (m.cantidad | numero)">
+            @if (llevaNumero(lista, i)) {
+              <span class="mb-0.5 text-[10px] font-semibold tabular-nums text-tinta" aria-hidden="true">{{ m.cantidad | numero }}</span>
+            }
+            <span class="block w-full max-w-6 rounded-t bg-marca transition-opacity group-hover:opacity-80 motion-reduce:transition-none"
+              [style.height.%]="porcentaje(m.cantidad, maximoMes(lista))" aria-hidden="true"></span>
+            <span class="pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded-md bg-tinta px-2 py-1 text-xs text-white shadow-md group-hover:block group-focus-visible:block" aria-hidden="true">
+              {{ mes(m.mes, true) }}: {{ m.cantidad | numero }}
+            </span>
+          </li>
+        }
+      </ol>
+      <ol class="m-0 mt-1 flex list-none gap-0.5 p-0 text-center text-[10px] text-tinta-suave" aria-hidden="true">
+        @for (m of lista; track m.mes) {
+          <li class="min-w-0 flex-1 truncate">{{ mes(m.mes) }}</li>
+        }
+      </ol>
+      <details class="mt-4 text-xs">
+        <summary class="cursor-pointer font-semibold text-marca-texto">{{ 'admin.estadisticas.verTabla' | translate }}</summary>
+        <table class="mt-2 w-full border-collapse text-left">
+          <thead class="text-tinta-suave"><tr><th scope="col" class="py-1 font-semibold">{{ 'admin.estadisticas.mes' | translate }}</th><th scope="col" class="py-1 text-right font-semibold">{{ 'admin.estadisticas.cantidad' | translate }}</th></tr></thead>
+          <tbody>
+            @for (m of lista; track m.mes) {
+              <tr class="border-0 border-t border-solid border-superficie-linea"><td class="py-1 capitalize">{{ mes(m.mes, true) }}</td><td class="py-1 text-right tabular-nums">{{ m.cantidad | numero }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    }
+  </figure>
+</ng-template>

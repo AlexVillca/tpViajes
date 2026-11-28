@@ -47,7 +47,8 @@ export interface Ciudad {
   infoWikipedia?: string;
   actividades?: string;
   consejos?: string;
-  comentarios?: Comentario[];
+  /** Texto del catálogo con lo que se suele decir de la ciudad (no son los comentarios de los usuarios). */
+  comentarios?: string;
   atracciones?: Atraccion[];
   en?: TextosCiudadEn;
 }
