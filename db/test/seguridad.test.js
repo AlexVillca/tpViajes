@@ -170,7 +170,7 @@ describe('CORS y pedidos desde otros sitios (CSRF)', () => {
   test('desde el front permitido o sin Origin (como curl) sí se pueden cambiar datos', async () => {
     const login = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
     const desdeElFront = await pedir('POST', '/comentarios', { cookie: cookieDe(login), origen: ORIGEN_PERMITIDO, cuerpo: { mensaje: 'Desde el front', ciudad: 'Córdoba', paisId: 'ar' } });
-    const sinOrigin = await pedir('POST', '/comentarios', { cookie: cookieDe(login), cuerpo: { mensaje: 'Sin Origin', ciudad: 'Córdoba', paisId: 'ar' } });
+    const sinOrigin = await pedir('POST', '/comentarios', { cookie: cookieDe(login), cuerpo: { mensaje: 'Sin Origin', ciudad: 'Rosario', paisId: 'ar' } }); // otra ciudad: solo se permite un comentario por ciudad
     assert.equal(desdeElFront.status, 201);
     assert.equal(sinOrigin.status, 201);
   });

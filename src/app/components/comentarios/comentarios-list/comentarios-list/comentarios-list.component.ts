@@ -1,6 +1,6 @@
 import { IdUsuarioService } from './../../../../core/service/id-usuario.service';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, HostListener, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, combineLatest, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
@@ -14,10 +14,11 @@ import { PopUpConfirmarComponent } from '../../../utils/pop-up-confirmar/pop-up-
 import { TranslatePipe } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {validarComentario, COMENTARIO_MAX} from '../../../../core/utils/moderacion';
+import { AutoajustarDirective } from '../../../utils/autoajustar/autoajustar.directive';
 @Component({
   selector: 'app-comentarios-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ComentariosComponent, PopUpConfirmarComponent, TranslatePipe],
+  imports: [CommonModule, FormsModule, ComentariosComponent, PopUpConfirmarComponent, TranslatePipe, AutoajustarDirective],
   templateUrl: './comentarios-list.component.html'
 })
 export class ComentariosListComponent implements OnInit {
@@ -47,10 +48,15 @@ export class ComentariosListComponent implements OnInit {
     COMMENT_TOO_LONG: 'mensajes.comentarioLargo',
     COMMENT_URL: 'mensajes.comentarioSinLinks',
     COMMENT_EMAIL: 'mensajes.comentarioSinEmail',
-    COMMENT_SPAM: 'mensajes.comentarioSpam'
+    COMMENT_PHONE: 'mensajes.comentarioSinTelefono',
+    COMMENT_SPAM: 'mensajes.comentarioSpam',
+    COMMENT_CONTACT: 'mensajes.comentarioSinContacto'
   };
 
   comentarioAEliminar: Comentario | null = null;
+
+  /** Id del comentario que tiene abierto el menú de los tres puntos (null = ninguno abierto). */
+  menuAbiertoId: string | null = null;
 
   /** Comentario ajeno que el usuario quiere reportar (espera la confirmación). */
   comentarioAReportar: Comentario | null = null;
@@ -132,33 +138,6 @@ export class ComentariosListComponent implements OnInit {
     this.errorEdicion = '';
   }
 
- /** guardarEdicion(comentario: Comentario): void {
-    if (!comentario.id) {
-      return;
-    }
-
-    const mensajeNormalizado = this.mensajeEditado.trim();
-
-    if (mensajeNormalizado.length < 3) {
-      this.errorEdicion = 'mensajes.comentarioMinimo';
-      return;
-    }
-
-    this.cs.updateComentario(comentario.id, { mensaje: mensajeNormalizado }).subscribe({
-      next: (comentarioActualizado) => {
-        this.listaComentarios = this.listaComentarios.map((item) =>
-          item.id === comentarioActualizado.id ? comentarioActualizado : item
-        );
-
-        this.cancelarEdicion();
-        this.feedback.success('mensajes.comentarioEditado');
-      },
-      error: (error) => {
-        this.feedback.error(error.message);
-      }
-    });
-  }*/
-
     /**
  * Guarda la edición de un comentario propio.
  * Cómo: 1) lo pasa por el filtro: si hay link/email/spam o es muy corto,
@@ -191,10 +170,12 @@ guardarEdicion(comentario: Comentario): void {
       this.cancelarEdicion();
       this.feedback.success('mensajes.comentarioEditado');
     },
-    error: (error: HttpErrorResponse) => {
+    error: (error: HttpErrorResponse | Error) => {
       this.guardandoEdicion = false;
-      const clave = this.ERRORES[error.error?.code];
-      this.feedback.error(clave ?? 'mensajes.errorComentario');
+      // Si el servidor rechazó el cambio manda un "code"; si el error es otro, el servicio ya trae la clave del mensaje.
+      const code = error instanceof HttpErrorResponse ? error.error?.code : undefined;
+      const clave = code ? this.ERRORES[code] : undefined;
+      this.feedback.error(clave ?? (error instanceof HttpErrorResponse ? 'mensajes.errorComentario' : error.message));
     }
   });
 }
@@ -239,7 +220,26 @@ guardarEdicion(comentario: Comentario): void {
     return this.flag && !!comentario.id && !this.esComentarioPropio(comentario);
   }
 
+  /**
+   * Abre o cierra el menú de los tres puntos de un comentario.
+   * Cómo: si ya estaba abierto lo cierra; si no, lo abre (y cierra el de otro comentario, porque
+   * hay uno solo abierto a la vez). stopPropagation evita que este mismo clic llegue al documento,
+   * que es quien cierra los menús al hacer clic afuera.
+   */
+  alternarMenu(id: string | undefined, evento: Event): void {
+    evento.stopPropagation();
+    this.menuAbiertoId = !id || this.menuAbiertoId === id ? null : id;
+  }
+
+  /** Cierra el menú de los tres puntos al hacer clic en cualquier otro lado de la página o al apretar Escape. */
+  @HostListener('document:click')
+  @HostListener('document:keydown.escape')
+  cerrarMenu(): void {
+    this.menuAbiertoId = null;
+  }
+
   pedirReportar(comentario: Comentario): void {
+    this.menuAbiertoId = null;
     if (this.puedeReportar(comentario) && !this.reportados.has(comentario.id!)) {
       this.comentarioAReportar = comentario;
     }
@@ -287,5 +287,6 @@ guardarEdicion(comentario: Comentario): void {
   getComentariosDeCiudadActual(): Comentario[] {
     return this.listaComentarios;
   }
-}import { from } from 'rxjs';
+}
+
 

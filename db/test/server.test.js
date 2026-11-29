@@ -173,6 +173,8 @@ test('comentarios: el comentario nuevo se guarda con su país', async () => {
       guardado = { id, pais_id: paisId, ciudad, usuario_id: usuarioId, usuario, mensaje };
       return [{ affectedRows: 1 }];
     }
+    // La consulta de "un comentario por usuario en cada ciudad": todavía no comentó, así que no hay filas.
+    if (sql.startsWith('SELECT 1 FROM comentarios')) return [[]];
     if (sql.startsWith('SELECT * FROM comentarios WHERE id = ?')) return [[guardado]];
     throw new Error(`Consulta no prevista: ${sql}`);
   });

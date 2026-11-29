@@ -123,35 +123,59 @@ describe('ComentariosListComponent - reportar comentarios', () => {
     return { fixture, feedback };
   }
 
-  const botonesReportar = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll<HTMLButtonElement>('button')).filter(b => /Report/.test(b.textContent ?? ''));
+  /** Los botones de los tres puntos: hay uno por cada comentario ajeno (con la sesión iniciada). */
+  const botonesMenu = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'));
 
-  it('el botón aparece solo en los comentarios ajenos y con la sesión iniciada', () => {
+  /** La opción "Reportar" del menú que está abierto (null si no hay ninguno abierto). */
+  const opcionReportar = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[role="menuitem"]');
+
+  it('los tres puntos aparecen solo en los comentarios ajenos y con la sesión iniciada', () => {
     const { fixture } = crear(jasmine.createSpy());
-    const botones = botonesReportar(fixture.nativeElement);
+    const botones = botonesMenu(fixture.nativeElement);
     expect(botones.length).toBe(1);
-    expect(botones[0].getAttribute('aria-label')).toBe('Reportar el comentario de otra');
+    expect(botones[0].getAttribute('aria-label')).toBe('Opciones del comentario de otra');
+    expect(opcionReportar(fixture.nativeElement)).toBeNull('el menú empieza cerrado');
 
     TestBed.resetTestingModule();
     const sinSesion = crear(jasmine.createSpy(), null);
-    expect(botonesReportar(sinSesion.fixture.nativeElement).length).toBe(0);
+    expect(botonesMenu(sinSesion.fixture.nativeElement).length).toBe(0);
   });
 
-  it('pide confirmación, manda el reporte y el botón pasa a "Reportado"', () => {
+  it('desde el menú pide confirmación, manda el reporte y la opción pasa a "Reportado"', () => {
     const reportar = jasmine.createSpy('reportarComentario').and.returnValue(of(undefined));
     const { fixture, feedback } = crear(reportar);
-    botonesReportar(fixture.nativeElement)[0].click();
+    botonesMenu(fixture.nativeElement)[0].click();
+    fixture.detectChanges();
+    const opcion = opcionReportar(fixture.nativeElement)!;
+    expect(opcion.getAttribute('aria-label')).toBe('Reportar el comentario de otra');
+    opcion.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.comentarioAReportar?.id).toBe('ajeno');
+    expect(opcionReportar(fixture.nativeElement)).toBeNull('el menú se cierra al elegir la opción');
     expect(reportar).not.toHaveBeenCalled();
 
     fixture.componentInstance.confirmarReportar();
     fixture.detectChanges();
     expect(reportar).toHaveBeenCalledWith('ajeno');
     expect(feedback.success).toHaveBeenCalledWith('comentarios.reportado');
-    const boton = botonesReportar(fixture.nativeElement)[0];
-    expect(boton.textContent?.trim()).toBe('Reportado');
-    expect(boton.disabled).toBeTrue();
+
+    botonesMenu(fixture.nativeElement)[0].click();
+    fixture.detectChanges();
+    const reportada = opcionReportar(fixture.nativeElement)!;
+    expect(reportada.textContent?.trim()).toBe('Reportado');
+    expect(reportada.disabled).toBeTrue();
+  });
+
+  it('el menú de los tres puntos se cierra al hacer clic afuera', () => {
+    const { fixture } = crear(jasmine.createSpy());
+    botonesMenu(fixture.nativeElement)[0].click();
+    fixture.detectChanges();
+    expect(opcionReportar(fixture.nativeElement)).not.toBeNull();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(opcionReportar(fixture.nativeElement)).toBeNull();
   });
 
   it('si ya lo había reportado antes, avisa y también lo marca como reportado', () => {

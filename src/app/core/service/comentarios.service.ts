@@ -25,14 +25,26 @@ export class ComentariosService {
 
   postComentario(comentario : Comentario): Observable<Comentario>{
     return this.http.post<Comentario>(this.apiUrl, comentario).pipe(
-      catchError(error => buildHttpError(error, 'mensajes.publicarComentario'))
+      catchError(error => this.errorDeComentario(error, 'mensajes.publicarComentario'))
     );
   }
 
   updateComentario(id: string, comentario: Partial<Comentario>): Observable<Comentario> {
     return this.http.patch<Comentario>(`${this.apiUrl}/${id}`, comentario).pipe(
-      catchError(error => buildHttpError(error, 'mensajes.editarComentario'))
+      catchError(error => this.errorDeComentario(error, 'mensajes.editarComentario'))
     );
+  }
+
+  /**
+   * Arma el error que recibe el componente cuando falla publicar o editar un comentario.
+   * Cómo: si el servidor rechazó el comentario por la moderación, manda un "code" en la respuesta
+   * (COMMENT_URL, COMMENT_SPAM, COMMENT_ONE_PER_CITY, etc.); en ese caso deja pasar el error tal
+   * cual para que el componente lea el code y muestre el aviso que corresponde. Antes este paso
+   * lo descartaba y siempre salía el mensaje genérico. Con cualquier otro error (sin conexión,
+   * servidor caído, etc.) se usa el mensaje de siempre.
+   */
+  private errorDeComentario(error: HttpErrorResponse, mensajeGenerico: string) {
+    return error.error?.code ? throwError(() => error) : buildHttpError(error, mensajeGenerico);
   }
 
   deleteComentario(id: string): Observable<void> {

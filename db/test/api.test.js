@@ -385,6 +385,84 @@ describe('comentarios', () => {
     assert.equal(base.tablas.comentarios[0].mensaje, 'Original');
   });
 
+  // ---------- Moderación: texto del comentario (db/moderacion.js) ----------
+  test('las malas palabras se guardan censuradas con **** y el comentario se publica igual', async () => {
+    const r = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'sos un pelotud0 de mierrrda', ciudad: 'Córdoba', paisId: 'ar' } });
+    assert.equal(r.status, 201);
+    assert.equal(r.cuerpo.mensaje, 'sos un **** de ****');
+    assert.equal(base.tablas.comentarios[0].mensaje, 'sos un **** de ****', 'en la base queda ya censurado');
+  });
+
+  test('también se censuran las letras sueltas (p.u.t.a) y los insultos en inglés', async () => {
+    const r = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'sos p.u.t.a y fuck you', ciudad: 'Córdoba', paisId: 'ar' } });
+    assert.equal(r.status, 201);
+    assert.equal(r.cuerpo.mensaje, 'sos **** y **** you');
+  });
+
+  test('las palabras normales no se tocan (computadora, foro, Morón)', async () => {
+    const r = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Fui al foro de Morón con la computadora', ciudad: 'Córdoba', paisId: 'ar' } });
+    assert.equal(r.status, 201);
+    assert.equal(r.cuerpo.mensaje, 'Fui al foro de Morón con la computadora');
+  });
+
+  test('los links, los emails y el spam se rechazan con su motivo y no se guardan', async () => {
+    const casos = [
+      ['mirá www.estafa.com ahora', 'COMMENT_URL'],
+      ['escribime a a@b.com', 'COMMENT_EMAIL'],
+      ['aaaaaaaaaaaa', 'COMMENT_SPAM'],
+      ['hola hola hola hola hola hola', 'COMMENT_SPAM']
+    ];
+    for (const [mensaje, code] of casos) {
+      const r = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje, ciudad: 'Córdoba', paisId: 'ar' } });
+      assert.equal(r.status, 400, mensaje);
+      assert.equal(r.cuerpo.code, code, mensaje);
+    }
+    assert.equal(base.tablas.comentarios.length, 0);
+  });
+
+  test('al editar, el texto nuevo también se censura y se rechazan los links', async () => {
+    const propio = base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, mensaje: 'Original' });
+    const editado = await pedir('PATCH', `/comentarios/${propio.id}`, { token: tokenDe(ana), cuerpo: { mensaje: 'ahora sos un idiota' } });
+    assert.equal(editado.status, 200);
+    assert.equal(editado.cuerpo.mensaje, 'ahora sos un ****');
+    const conLink = await pedir('PATCH', `/comentarios/${propio.id}`, { token: tokenDe(ana), cuerpo: { mensaje: 'visitá www.xvideos.com' } });
+    assert.equal(conLink.status, 400);
+    assert.equal(conLink.cuerpo.code, 'COMMENT_URL');
+    assert.equal(base.tablas.comentarios[0].mensaje, 'ahora sos un ****', 'el rechazo no pisa el comentario');
+  });
+
+  // ---------- Un comentario por usuario en cada ciudad ----------
+  test('un usuario solo puede dejar un comentario por ciudad: el segundo en la misma ciudad responde 409', async () => {
+    const cuerpo = { mensaje: 'Primera visita', ciudad: 'Córdoba', paisId: 'ar' };
+    assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo })).status, 201);
+    const segundo = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { ...cuerpo, mensaje: 'Otro comentario distinto' } });
+    assert.equal(segundo.status, 409);
+    assert.equal(segundo.cuerpo.code, 'COMMENT_ONE_PER_CITY');
+    assert.equal(base.tablas.comentarios.length, 1);
+  });
+
+  test('la regla es por ciudad y por país: otra ciudad, la Córdoba de España u otro usuario sí pueden comentar', async () => {
+    const pub = (token, ciudad, paisId) => pedir('POST', '/comentarios', { token, cuerpo: { mensaje: 'Me gustó mucho', ciudad, paisId } });
+    assert.equal((await pub(tokenDe(ana), 'Córdoba', 'ar')).status, 201);
+    assert.equal((await pub(tokenDe(ana), 'Rosario', 'ar')).status, 201, 'otra ciudad');
+    assert.equal((await pub(tokenDe(ana), 'Córdoba', 'es')).status, 201, 'misma ciudad de otro país');
+    assert.equal((await pub(tokenDe(beto), 'Córdoba', 'ar')).status, 201, 'otro usuario');
+    assert.equal(base.tablas.comentarios.length, 4);
+  });
+
+  test('si borra su comentario de una ciudad, puede volver a comentar ahí', async () => {
+    const cuerpo = { mensaje: 'Primera visita', ciudad: 'Córdoba', paisId: 'ar' };
+    const primero = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo });
+    await pedir('DELETE', `/comentarios/${primero.cuerpo.id}`, { token: tokenDe(ana) });
+    assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo })).status, 201);
+  });
+
+  test('editar su comentario no cuenta como uno nuevo: no choca con la regla de una por ciudad', async () => {
+    const primero = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Primera visita', ciudad: 'Córdoba', paisId: 'ar' } });
+    const editado = await pedir('PATCH', `/comentarios/${primero.cuerpo.id}`, { token: tokenDe(ana), cuerpo: { mensaje: 'Primera visita, editado' } });
+    assert.equal(editado.status, 200);
+  });
+
   test('cada uno borra solo sus comentarios', async () => {
     const propio = base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, mensaje: 'Mío' });
     assert.equal((await pedir('DELETE', `/comentarios/${propio.id}`, { token: tokenDe(beto) })).status, 403);

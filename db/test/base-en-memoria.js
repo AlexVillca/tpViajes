@@ -272,6 +272,12 @@ class BaseEnMemoria {
           t.comentarios.push({ id, pais_id: paisId, ciudad, usuario_id: usuarioId, usuario, mensaje, created_at: this.ahora() });
           return hecho(1);
         }],
+      // Consulta de "un comentario por usuario en cada ciudad": devuelve una fila si ya comentó ahí.
+      [/^SELECT 1 FROM comentarios WHERE usuario_id = \? AND pais_id = \? AND ciudad = \? LIMIT 1$/, ([usuarioId, paisId, ciudad]) =>
+        filas(t.comentarios
+          .filter(c => iguales(c.usuario_id, usuarioId) && iguales(c.pais_id, paisId) && c.ciudad === ciudad)
+          .slice(0, 1)
+          .map(() => ({ 1: 1 })))],
       [/^UPDATE comentarios SET mensaje = \? WHERE id = \?$/, ([mensaje, id]) => {
         const comentario = porId('comentarios', id);
         if (comentario) comentario.mensaje = mensaje;

@@ -6,7 +6,7 @@
 // ============================================================
 
 const MIN = 3;   // mínimo de caracteres
-const MAX = 500; // máximo de caracteres
+const MAX = 500; // máximo de caracteres por defecto (el formulario de Angular también limita a 500)
 
 // Lista de palabras a censurar. Van en minúscula y SIN tildes.
 // Para agregar más, sumá otra palabra a la lista.
@@ -18,10 +18,17 @@ const PALABRAS = new Set([
   // Español: derivados
   'putita', 'putito', 'putazo', 'putisima', 'puton', 'putona', 'hijueputa', 'hijoputa',
   'mierdoso', 'mierdero', 'pelotudez', 'pendejo', 'pendeja', 'malparida', 'cabrona', 'gilipolla',
+  // Español: más insultos y groserías
+  'sorete', 'pajero', 'pajera', 'conchudo', 'conchuda', 'culiado', 'culiao', 'conchetumare',
+  'ctm', 'lpm', 'lcdtm', 'capullo', 'cojones', 'coño', 'gonorrea', 'chupapija',
+  // Español: insultos discriminatorios
+  'maricon', 'marica', 'sudaca', 'trolo', 'mongolico', 'mongolica', 'subnormal',
   // Inglés
   'fuck', 'fucker', 'fucking', 'fucked', 'motherfucker', 'shit', 'shitty', 'bullshit',
   'bitch', 'bitches', 'asshole', 'bastard', 'cunt', 'slut', 'whore', 'dickhead',
-  'wanker', 'twat', 'retard', 'idiot'
+  'wanker', 'twat', 'retard', 'idiot', 'pussy', 'dumbass', 'douchebag', 'cocksucker',
+  // Inglés: insultos discriminatorios
+  'nigger', 'nigga', 'faggot'
 ]);
 
 // Letras que se usan para disfrazar palabras: "pelotud0" -> "pelotudo"
@@ -39,7 +46,7 @@ function normalizarPalabra(palabra) {
   return palabra
     .toLowerCase()
     .replace(/ñ/g, '\u0001')                 // protege la ñ para que no pierda la tilde
-    .normalize('NFD')                        // separa letra y tilde
+    .normalize('NFKD')                       // separa letra y tilde (y pasa letras raras, como las de ancho completo, a normales)
     .replace(/[\u0300-\u036f]/g, '')         // borra las tildes
     .replace(/\u0001/g, 'ñ')                 // devuelve la ñ
     .split('')
@@ -129,25 +136,73 @@ const REGEX_URL = new RegExp(
 // Detecta emails: algo@algo.algo
 const REGEX_EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
 
+// Detecta teléfonos: 8 o más dígitos seguidos, aunque estén separados por espacios, guiones o paréntesis
+// ("11 5555 6666", "(011) 4555-1234", "+54 9 11 5555-6666"). Los puntos y las comas no cuentan como
+// separador, así que un precio como "10.000.000" no se confunde con un teléfono.
+const REGEX_TELEFONO = /(?<!\d)(?:\d[\s()-]*){8,}(?!\d)/;
+
+// Las fechas con guiones ("12-05-2024", "2024-05-12") tienen 8 dígitos pero no son un teléfono:
+// se sacan del texto antes de buscar el teléfono.
+const REGEX_FECHA_CON_GUIONES = /\b(?:\d{1,2}-\d{1,2}-\d{2,4}|\d{4}-\d{1,2}-\d{1,2})\b/g;
+
+// Caracteres invisibles (ancho cero, guion blando) que alguien puede meter dentro de una palabra
+// para esquivar el filtro: "pu[ancho cero]ta" parece una palabra rota pero se lee igual.
+const REGEX_INVISIBLES = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+
+// ------------------------------------------------------------
+// Datos de contacto SIN número: "escribime por whatsapp", "@usuario" de Instagram, etc.
+// ------------------------------------------------------------
+
+// "@usuario": una arroba pegada a 3 o más letras/números. No toma "10@20" (la arroba va después de una letra/número).
+const REGEX_ARROBA_USUARIO = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_.]{3,}/u;
+
+// Apps de mensajería: con solo nombrarlas ya se está ofreciendo un contacto.
+const REGEX_APP_MENSAJERIA = /\b(whats\s?app|whatsap|whatapp|wasap|wassap|guasap|wsp|wpp|telegram|snapchat)\b/;
+
+// Redes sociales: solo molestan si además piden/ofrecen contacto ("escribime por insta"),
+// así "las fotos en instagram quedaron lindas" sigue pasando.
+const REGEX_RED_SOCIAL = /\b(instagram|insta|ig|tiktok|facebook|face|fb|twitter|onlyfans|discord)\b/;
+const REGEX_PEDIDO_CONTACTO =
+  /\b(escribime|escribinos|escribeme|contactame|contactanos|hablame|mandame|mensajeame|agregame|seguime|buscame|llamame|pasame|dm|md)\b/;
+
+/**
+ * Dice si el texto ofrece una forma de contacto sin usar número, link ni email.
+ * Cómo: busca "@usuario" en el texto ya censurado (así "@sshole" se censura en vez de rechazarse) y
+ * revisa el texto "plano" (minúsculas, sin tildes, sin letras repetidas) buscando apps de mensajería
+ * o una red social junto con un verbo de contacto.
+ */
+function tieneContacto(texto, censurado) {
+  if (REGEX_ARROBA_USUARIO.test(censurado)) return true;
+  const plano = normalizarPalabra(texto).replace(/(.)\1{2,}/g, '$1');
+  if (REGEX_APP_MENSAJERIA.test(plano)) return true;
+  return REGEX_RED_SOCIAL.test(plano) && REGEX_PEDIDO_CONTACTO.test(plano);
+}
+
 /**
  * Función principal. Recibe el texto que escribió el usuario y devuelve:
  *   { ok: true, mensaje: "texto ya censurado" }   si se puede guardar
  *   { ok: false, code: "MOTIVO" }                 si hay que rechazarlo
- * Cómo: limpia espacios, revisa largo, links, email y spam en ese orden,
+ * "maximo" es el largo máximo permitido; el servidor pasa el suyo (1000) y por defecto es MAX.
+ * Cómo: limpia espacios, revisa largo, email, links, teléfono y spam en ese orden,
  * y recién al final censura las malas palabras (esas NO se rechazan).
  */
-function validarMensaje(textoOriginal) {
+function validarMensaje(textoOriginal, maximo = MAX) {
   if (typeof textoOriginal !== 'string') return { ok: false, code: 'COMMENT_EMPTY' };
 
-  // Saca espacios de los costados y junta espacios dobles
-  const texto = textoOriginal.trim().replace(/\s+/g, ' ');
+  // Saca los caracteres invisibles, los espacios de los costados y junta espacios dobles
+  const texto = textoOriginal.replace(REGEX_INVISIBLES, '').trim().replace(/\s+/g, ' ');
 
   if (texto.length === 0) return { ok: false, code: 'COMMENT_EMPTY' };
   if (texto.length < MIN) return { ok: false, code: 'COMMENT_TOO_SHORT' };
-  if (texto.length > MAX) return { ok: false, code: 'COMMENT_TOO_LONG' };
+  if (texto.length > maximo) return { ok: false, code: 'COMMENT_TOO_LONG' };
 
   if (REGEX_EMAIL.test(texto)) return { ok: false, code: 'COMMENT_EMAIL' };
   if (REGEX_URL.test(texto)) return { ok: false, code: 'COMMENT_URL' };
+  if (REGEX_TELEFONO.test(texto.replace(REGEX_FECHA_CON_GUIONES, ' '))) return { ok: false, code: 'COMMENT_PHONE' };
+
+  // Se censura una sola vez: sirve para buscar "@usuario" y es el texto que se guarda si todo está bien
+  const censurado = censurar(texto);
+  if (tieneContacto(texto, censurado)) return { ok: false, code: 'COMMENT_CONTACT' };
 
   // Spam 1: el mismo caracter 10 o más veces seguidas ("aaaaaaaaaa")
   if (/(.)\1{9,}/u.test(texto)) return { ok: false, code: 'COMMENT_SPAM' };
@@ -158,7 +213,7 @@ function validarMensaje(textoOriginal) {
     return { ok: false, code: 'COMMENT_SPAM' };
   }
 
-  return { ok: true, mensaje: censurar(texto) };
+  return { ok: true, mensaje: censurado };
 }
 
 module.exports = { validarMensaje, MIN, MAX };

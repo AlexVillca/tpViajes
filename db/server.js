@@ -14,7 +14,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mysql = require('mysql2/promise');
 const { asegurarEsquema } = require('./esquema');
-const { validarMensaje: moderarMensaje } = require('./moderacion'); // tu filtro (server.js ya tiene otra validarMensaje)
+const { validarMensaje: moderarMensaje } = require('./moderacion'); // filtro de moderación de comentarios (aquí se importa con otro nombre porque server.js ya tiene su propia validarMensaje)
 
 // ---------- Configuración ----------
 const PORT = Number(process.env.PORT) || 3000;
@@ -762,8 +762,41 @@ app.get('/comentarios', h(async (req, res) => {
   return res.json(filas.map(comentarioPublico));
 }));
 
+// ---------- Mensajes de error de la moderación de comentarios ----------
+// Texto que ve el usuario según el motivo del rechazo. Además del texto, la respuesta lleva un "code":
+// Angular lo usa para mostrar su propio mensaje, ya traducido al idioma de la página.
+const MENSAJES_COMENTARIO = {
+  COMMENT_EMPTY: 'El comentario está vacío.',
+  COMMENT_TOO_SHORT: 'El comentario es demasiado corto.',
+  COMMENT_TOO_LONG: 'El comentario es demasiado largo.',
+  COMMENT_URL: 'No se permiten links en los comentarios.',
+  COMMENT_EMAIL: 'No se permiten correos electrónicos en los comentarios.',
+  COMMENT_PHONE: 'No se permiten números de teléfono en los comentarios.',
+  COMMENT_CONTACT: 'No se permiten datos de contacto (WhatsApp, @usuario, redes) en los comentarios.',
+  COMMENT_SPAM: 'El comentario parece spam.',
+  COMMENT_ONE_PER_CITY: 'Ya comentaste en esta ciudad. Podés editar o borrar tu comentario.'
+};
+
+/**
+ * Responde con un error de comentario.
+ * Cómo: manda el texto en "error" (como el resto del servidor) y un "code" con el motivo,
+ * para que Angular sepa cuál fue y muestre el mensaje que corresponde.
+ */
+function errorComentario(res, status, code) {
+  return res.status(status).json({ error: MENSAJES_COMENTARIO[code], code });
+}
+
 // El autor es siempre el usuario de la sesión.
-/*app.post('/comentarios', requiereAuth, h(async (req, res) => {
+/**
+ * Publica un comentario nuevo. Cada usuario puede dejar un solo comentario por ciudad.
+ * Cómo: 1) valida que lleguen el mensaje, la ciudad y el país, y su largo (validaciones de Facundo),
+ * 2) pasa el texto por el filtro de moderación: rechaza links, emails y spam, y cambia las malas
+ *    palabras por ****,
+ * 3) revisa que el usuario no tenga ya un comentario en esa ciudad de ese país (si lo tiene, 409),
+ * 4) guarda el texto ya censurado.
+ * El autor sale siempre de la sesión (JWT), nunca de lo que mande el cliente.
+ */
+app.post('/comentarios', requiereAuth, h(async (req, res) => {
   const { mensaje, ciudad, paisId } = req.body || {};
   if (!mensaje || !ciudad || !paisId) {
     return res.status(400).json({ error: 'Faltan el mensaje, la ciudad o el país.' });
@@ -771,105 +804,22 @@ app.get('/comentarios', h(async (req, res) => {
   if (!ciudadYPaisValidos(ciudad, paisId)) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
   const errorMensaje = validarMensaje(mensaje);
   if (errorMensaje) return res.status(400).json({ error: errorMensaje });
+
+  // Filtro de moderación (db/moderacion.js). Devuelve el texto ya limpio y censurado, o el motivo del rechazo.
+  const moderado = moderarMensaje(mensaje, MAX_COMENTARIO);
+  if (!moderado.ok) return errorComentario(res, 400, moderado.code);
+
+  // Un comentario por usuario en cada ciudad (la ciudad se identifica con el país y su nombre).
+  const [yaComento] = await pool.query(
+    'SELECT 1 FROM comentarios WHERE usuario_id = ? AND pais_id = ? AND ciudad = ? LIMIT 1',
+    [req.usuario.id, paisId, ciudad]
+  );
+  if (yaComento.length > 0) return errorComentario(res, 409, 'COMMENT_ONE_PER_CITY');
+
   const id = nuevoId();
   await pool.query(
     'INSERT INTO comentarios (id, pais_id, ciudad, usuario_id, usuario, mensaje) VALUES (?, ?, ?, ?, ?, ?)',
-    [id, paisId, ciudad, req.usuario.id, req.usuario.username, mensaje.trim()]
-  );
-  const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [id]);
-  return res.status(201).json(comentarioPublico(filas[0]));
-}));*/
-
-// ---------- Límites y mensajes de error de los comentarios ----------
-const LIMITE_POR_HORA = 5;   // máximo de comentarios por usuario en 60 minutos
-const LIMITE_POR_DIA = 20;   // máximo de comentarios por usuario en 24 horas
-
-// Texto que ve el usuario según el motivo del rechazo
-const MENSAJES_COMENTARIO = {
-  COMMENT_EMPTY: 'El comentario está vacío.',
-  COMMENT_TOO_SHORT: 'El comentario es demasiado corto.',
-  COMMENT_TOO_LONG: 'El comentario no puede superar los 500 caracteres.',
-  COMMENT_URL: 'No se permiten links en los comentarios.',
-  COMMENT_EMAIL: 'No se permiten correos electrónicos en los comentarios.',
-  COMMENT_SPAM: 'El comentario parece spam.',
-  COMMENT_DUPLICATE: 'Ya publicaste este mismo comentario.',
-  COMMENT_RATE_LIMIT_HOUR: 'Llegaste al límite de comentarios por hora.',
-  COMMENT_RATE_LIMIT_DAY: 'Llegaste al límite de comentarios por día.'
-};
-
-/**
- * Responde con un error de comentario.
- * Cómo: manda el texto en "error" (como el resto del servidor) y un "code"
- * para que Angular sepa el motivo y muestre su propio mensaje.
- */
-function errorComentario(res, status, code, extra = {}) {
-  return res.status(status).json({ error: MENSAJES_COMENTARIO[code], code, ...extra });
-}
-
-/**
- * Calcula cuántos segundos debe esperar un usuario para volver a comentar.
- * Devuelve 0 si todavía puede.
- * Cómo: cuenta sus comentarios dentro de la ventana (1 hora o 1 día); si llegó
- * al máximo, calcula cuándo vence el más viejo. "unidad" es siempre HOUR o DAY
- * puesto por nosotros, nunca viene del cliente.
- */
-async function segundosHastaPoderComentar(usuarioId, unidad, maximo) {
-  const [filas] = await pool.query(
-    `SELECT COUNT(*) AS total,
-            TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(MIN(created_at), INTERVAL 1 ${unidad})) AS espera
-     FROM comentarios
-     WHERE usuario_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 1 ${unidad})`,
-    [usuarioId]
-  );
-  const { total, espera } = filas[0];
-  return Number(total) >= maximo ? Math.max(Number(espera) || 1, 1) : 0;
-}
-
-/**
- * Publica un comentario nuevo.
- * Cómo: 1) revisa la ciudad, 2) pasa el texto por el filtro (rechaza links/spam
- * y censura malas palabras), 3) revisa los límites por hora y por día,
- * 4) revisa que no sea repetido, 5) lo guarda ya censurado.
- * El autor siempre sale de la sesión (JWT), nunca de lo que mande el cliente.
- */
-app.post('/comentarios', requiereAuth, h(async (req, res) => {
-  const { mensaje, ciudad, paisId } = req.body || {};
-
-  if (typeof ciudad !== 'string' || !ciudad.trim() || ciudad.length > 120) {
-    return res.status(400).json({ error: 'Falta la ciudad.', code: 'CITY_REQUIRED' });
-  }
-
-  // 1) Filtro de contenido
-  const v = moderarMensaje(mensaje);
-  if (!v.ok) return errorComentario(res, 400, v.code);
-
-  // 2) Límite por hora
-  const esperaHora = await segundosHastaPoderComentar(req.usuario.id, 'HOUR', LIMITE_POR_HORA);
-  if (esperaHora > 0) {
-    res.set('Retry-After', String(esperaHora));
-    return errorComentario(res, 429, 'COMMENT_RATE_LIMIT_HOUR', { retryAfter: esperaHora });
-  }
-
-  // 3) Límite por día
-  const esperaDia = await segundosHastaPoderComentar(req.usuario.id, 'DAY', LIMITE_POR_DIA);
-  if (esperaDia > 0) {
-    res.set('Retry-After', String(esperaDia));
-    return errorComentario(res, 429, 'COMMENT_RATE_LIMIT_DAY', { retryAfter: esperaDia });
-  }
-
-  // 4) Mismo comentario del mismo usuario en las últimas 24 horas
-  const [repetidos] = await pool.query(
-    `SELECT 1 FROM comentarios
-     WHERE usuario_id = ? AND mensaje = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 1`,
-    [req.usuario.id, v.mensaje]
-  );
-  if (repetidos.length > 0) return errorComentario(res, 400, 'COMMENT_DUPLICATE');
-
-  // 5) Guardar (created_at explícito para que los límites no dependan del default de la tabla)
-  const id = nuevoId();
-  await pool.query(
-    'INSERT INTO comentarios (id, pais_id, ciudad, usuario_id, usuario, mensaje, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
-    [id, paisId ?? null, ciudad, req.usuario.id, req.usuario.username, v.mensaje]
+    [id, paisId, ciudad, req.usuario.id, req.usuario.username, moderado.mensaje]
   );
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [id]);
   return res.status(201).json(comentarioPublico(filas[0]));
@@ -896,7 +846,15 @@ app.post('/comentarios/:id/reportes', requiereAuth, h(async (req, res) => {
 }));
 
 // Solo el autor puede editar o borrar su comentario.
-/*app.patch('/comentarios/:id', requiereAuth, h(async (req, res) => {
+/**
+ * Edita un comentario propio.
+ * Cómo: 1) verifica que exista y que sea del usuario de la sesión,
+ * 2) valida el texto nuevo (que llegue y su largo) y lo pasa por el mismo filtro de moderación
+ *    que al publicar (links, emails, spam y malas palabras),
+ * 3) guarda el texto ya censurado.
+ * Editar no cuenta como un comentario nuevo, así que no choca con la regla de uno por ciudad.
+ */
+app.patch('/comentarios/:id', requiereAuth, h(async (req, res) => {
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
   const comentario = filas[0];
   if (!comentario) return res.status(404).json({ error: 'Comentario no encontrado.' });
@@ -907,32 +865,14 @@ app.post('/comentarios/:id/reportes', requiereAuth, h(async (req, res) => {
   if (mensaje === undefined) return res.status(400).json({ error: 'Falta el mensaje.' });
   const errorMensaje = validarMensaje(mensaje);
   if (errorMensaje) return res.status(400).json({ error: errorMensaje });
-  await pool.query('UPDATE comentarios SET mensaje = ? WHERE id = ?', [mensaje.trim(), req.params.id]);
-  const [actualizado] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
-  return res.json(comentarioPublico(actualizado[0]));
-}));*/
 
-/**
- * Edita un comentario propio.
- * Cómo: 1) verifica que exista y que sea del usuario de la sesión,
- * 2) pasa el texto nuevo por el mismo filtro, 3) guarda el texto ya censurado.
- */
-app.patch('/comentarios/:id', requiereAuth, h(async (req, res) => {
-  const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
-  const comentario = filas[0];
-  if (!comentario) return res.status(404).json({ error: 'Comentario no encontrado.' });
-  if (!mismoId(comentario.usuario_id, req.usuario.id)) {
-    return res.status(403).json({ error: 'Solo podés modificar tus propios comentarios.' });
-  }
+  const moderado = moderarMensaje(mensaje, MAX_COMENTARIO);
+  if (!moderado.ok) return errorComentario(res, 400, moderado.code);
 
-  const v = moderarMensaje((req.body || {}).mensaje);
-  if (!v.ok) return errorComentario(res, 400, v.code);
-
-  await pool.query('UPDATE comentarios SET mensaje = ? WHERE id = ?', [v.mensaje, req.params.id]);
+  await pool.query('UPDATE comentarios SET mensaje = ? WHERE id = ?', [moderado.mensaje, req.params.id]);
   const [actualizado] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);
   return res.json(comentarioPublico(actualizado[0]));
 }));
-
 
 app.delete('/comentarios/:id', requiereAuth, h(async (req, res) => {
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [req.params.id]);

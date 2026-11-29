@@ -1,9 +1,16 @@
 <form [formGroup]="formulario" (ngSubmit)="agregarComentarioDb()">
 
-  <div class="flex flex-col gap-2 sm:flex-row">
-    <input class="campo sm:flex-1" type="text" formControlName="comentario" [placeholder]="'comentarios.placeholder' | translate" [attr.aria-label]="'comentarios.campo' | translate">
-    <button class="btn btn-primario shrink-0" type="submit" [disabled]="comentarioCorto">{{ 'comun.agregar' | translate }}</button>
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
+    <!-- textarea en lugar de input: el texto baja solo a la línea siguiente al llegar al borde, así se ve todo lo que se escribe -->
+    <!-- appAutoajustar: el recuadro crece solo con el texto (sin agarradera para agrandarlo a mano) -->
+    <textarea appAutoajustar class="campo min-h-11 max-h-60 resize-none overflow-y-auto sm:flex-1" rows="1" formControlName="comentario" [attr.maxlength]="maxCaracteres" [placeholder]="'comentarios.placeholder' | translate" [attr.aria-label]="'comentarios.campo' | translate"></textarea>
+    <button class="btn btn-primario shrink-0" type="submit" [disabled]="comentarioCorto || enviando">{{ 'comun.agregar' | translate }}</button>
   </div>
+
+  <!-- Aviso sutil: aparece solo al llegar al límite, sin mostrar el número -->
+  <p class="m-0 mt-1 text-xs text-tinta-suave" role="status" *ngIf="formulario.controls['comentario'].value.length >= maxCaracteres">
+    {{ 'comentarios.limiteCaracteres' | translate }}
+  </p>
 
   <div class="mensaje-error" *ngIf="formulario.controls['comentario'].getError('minlength') && formulario.controls['comentario'].touched">
     {{ 'comentarios.minimo' | translate }}

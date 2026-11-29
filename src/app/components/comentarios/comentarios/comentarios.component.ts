@@ -12,12 +12,13 @@ import { FeedbackService } from '../../../core/service/feedback.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {finalize, take} from 'rxjs';
+import { AutoajustarDirective } from '../../utils/autoajustar/autoajustar.directive';
 import {validarComentario, COMENTARIO_MAX} from '../../../core/utils/moderacion'
 
 @Component({
   selector: 'app-comentarios',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslatePipe, AutoajustarDirective],
   templateUrl: './comentarios.component.html'
 })
 export class ComentariosComponent {
@@ -40,15 +41,16 @@ enviando = false;
  * Traduce el motivo de rechazo (code) a la clave del mensaje que ve el usuario.
  * COMMENT_EMPTY y COMMENT_TOO_SHORT no están a propósito: con el campo vacío
  * o muy corto no se muestra ningún aviso.
+ * COMMENT_ONE_PER_CITY lo manda solo el servidor: ya hay un comentario del usuario en esa ciudad.
  */
 private readonly ERRORES: Record<string, string> = {
   COMMENT_TOO_LONG: 'mensajes.comentarioLargo',
   COMMENT_URL: 'mensajes.comentarioSinLinks',
   COMMENT_EMAIL: 'mensajes.comentarioSinEmail',
+  COMMENT_PHONE: 'mensajes.comentarioSinTelefono',
   COMMENT_SPAM: 'mensajes.comentarioSpam',
-  COMMENT_DUPLICATE: 'mensajes.comentarioDuplicado',
-  COMMENT_RATE_LIMIT_HOUR: 'mensajes.comentarioLimiteHora',
-  COMMENT_RATE_LIMIT_DAY: 'mensajes.comentarioLimiteDia'
+  COMMENT_CONTACT: 'mensajes.comentarioSinContacto',
+  COMMENT_ONE_PER_CITY: 'mensajes.comentarioUnoPorCiudad'
 };
 
   formulario = this.fb.nonNullable.group({
@@ -77,58 +79,6 @@ private readonly ERRORES: Record<string, string> = {
   }
 
   idUser = inject(IdUsuarioService);
-
- /**  agregarComentarioDb() {
-    if (this.formulario.invalid) {
-      this.formulario.markAllAsTouched();
-      return;
-    }
-
-    const comentarioString = this.formulario.getRawValue().comentario.trim();
-
-    if (comentarioString.length < 3) {
-      return;
-    }
-
-    // Lee la ciudad de ese momento y corta (take(1)): no deja una suscripción abierta por cada publicación.
-    this.cds.ciudad$.pipe(take(1)).subscribe(ciudad => {
-      if (ciudad) {
-        this.nombreCiudad = ciudad.nombre;
-      }
-    });
-
-    if (!this.idPais || !this.nombreCiudad) {
-      this.feedback.error('mensajes.obtenerPaisCiudad');
-      return;
-    }
-
-    // El autor lo pone el backend con el usuario de la sesión; acá se leen los datos que ya tiene la app,
-    // sin pedirlos de nuevo al servidor y sin quedarse escuchando la sesión.
-    const sesion = this.idUser.currentSession;
-    if (!sesion) {
-      this.feedback.error('mensajes.usuarioActual');
-      return;
-    }
-
-    const nuevoComentario: Comentario = {
-      mensaje: comentarioString,
-      ciudad: this.nombreCiudad,
-      paisId: this.idPais,
-      usuarioId: sesion.id,
-      usuario: sesion.username
-    };
-
-    this.cs.postComentario(nuevoComentario).subscribe({
-      next: (comentario) => {
-        this.emitirComentario.emit(comentario);
-        this.formulario.reset({ comentario: '' });
-        this.feedback.success('mensajes.comentarioPublicado');
-      },
-      error: (error) => {
-        this.feedback.error(error.message);
-      }
-    });
-  }*/
 
   /**
  * Publica el comentario.
@@ -191,10 +141,12 @@ agregarComentarioDb() {
       this.formulario.reset({ comentario: '' });
       this.feedback.success('mensajes.comentarioPublicado');
     },
-    error: (error: HttpErrorResponse) => {
-      // El servidor manda un "code" cuando rechaza un comentario
-      const clave = this.ERRORES[error.error?.code];
-      this.feedback.error(clave ?? 'mensajes.errorComentario');
+    error: (error: HttpErrorResponse | Error) => {
+      // Si el servidor rechazó el comentario manda un "code" (link, spam, ya comentaste en esta ciudad...).
+      // Si el error es otro (sin conexión, servidor caído) el servicio ya trae la clave del mensaje.
+      const code = error instanceof HttpErrorResponse ? error.error?.code : undefined;
+      const clave = code ? this.ERRORES[code] : undefined;
+      this.feedback.error(clave ?? (error instanceof HttpErrorResponse ? 'mensajes.errorComentario' : error.message));
     }
   });
 }
