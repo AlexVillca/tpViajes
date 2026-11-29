@@ -14,6 +14,7 @@ import { PopUpConfirmarComponent } from '../../../utils/pop-up-confirmar/pop-up-
 import { TranslatePipe } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {validarComentario, COMENTARIO_MAX} from '../../../../core/utils/moderacion';
+import { IdiomaService } from '../../../../core/i18n/idioma.service';
 import { AutoajustarDirective } from '../../../utils/autoajustar/autoajustar.directive';
 @Component({
   selector: 'app-comentarios-list',
@@ -52,6 +53,18 @@ export class ComentariosListComponent implements OnInit {
     COMMENT_SPAM: 'mensajes.comentarioSpam',
     COMMENT_CONTACT: 'mensajes.comentarioSinContacto'
   };
+
+  private readonly idioma = inject(IdiomaService);
+
+  /**
+   * Muestra la fecha de publicación como día, mes y año ("29 de noviembre de 2026").
+   * Cómo: usa Intl con el idioma de la página; si la fecha no llega o no es válida, no muestra nada.
+   */
+  formatearFecha(fecha?: string): string {
+    const f = fecha ? new Date(fecha) : null;
+    if (!f || isNaN(f.getTime())) return '';
+    return new Intl.DateTimeFormat(this.idioma.esIngles ? 'en' : 'es-AR', { day: 'numeric', month: 'long', year: 'numeric' }).format(f);
+  }
 
   comentarioAEliminar: Comentario | null = null;
 

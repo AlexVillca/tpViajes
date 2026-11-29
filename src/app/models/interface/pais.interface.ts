@@ -67,6 +67,8 @@ export interface Comentario {
   paisId?: string,
   usuarioId : string,
   usuario: string;
+  /** Cuándo se publicó (lo manda el servidor). */
+  fecha?: string;
 }
 
 export interface Atraccion {

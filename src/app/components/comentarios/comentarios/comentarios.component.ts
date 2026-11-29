@@ -62,6 +62,12 @@ private readonly ERRORES: Record<string, string> = {
     return this.formulario.controls.comentario.value.trim().length < 3;
   }
 
+  /** Cancelar: borra lo escrito y deja el formulario como nuevo (sin avisos de error). */
+  cancelar(): void {
+    this.formulario.reset();
+    this.formulario.markAsUntouched();
+  }
+
   paisDataService = inject(PaisDataService);
   pais$ = this.paisDataService.pais$;
   nombreCiudad = '';

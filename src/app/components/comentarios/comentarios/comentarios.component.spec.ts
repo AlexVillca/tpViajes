@@ -69,4 +69,36 @@ describe('ComentariosComponent - publicar', () => {
     fixture.destroy();
     expect(pais$.observed).toBeFalse();
   });
+
+  it('el botón Cancelar aparece con texto escrito y lo borra todo sin publicar', () => {
+    const postComentario = jasmine.createSpy('postComentario');
+    TestBed.configureTestingModule({
+      imports: [ComentariosComponent],
+      providers: [proveerTraducciones(),
+        { provide: ComentariosService, useValue: { postComentario } },
+        { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Córdoba' }) } },
+        { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'es', nombre: 'España' }) } },
+        { provide: PaisesService, useValue: {} },
+        { provide: IdUsuarioService, useValue: { currentSession: { id: 'cuenta-1', username: 'viajera', email: 'v@mail.com' } } },
+        { provide: FeedbackService, useValue: { success: () => {}, error: () => {} } }
+      ]
+    });
+    const fixture = TestBed.createComponent(ComentariosComponent);
+    fixture.detectChanges();
+    const botones = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button[type="button"]'));
+
+    // Sin texto no hay botón Cancelar
+    expect(botones().length).toBe(0);
+
+    fixture.componentInstance.formulario.setValue({ comentario: 'Hermosa ciudad' });
+    fixture.detectChanges();
+    expect(botones().length).toBe(1);
+
+    botones()[0].click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.formulario.getRawValue().comentario).toBe('');
+    expect(botones().length).toBe(0);
+    expect(postComentario).not.toHaveBeenCalled();
+  });
 });

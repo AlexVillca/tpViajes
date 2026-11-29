@@ -213,7 +213,8 @@ const comentarioPublico = (row) => ({
   ciudad: row.ciudad,
   paisId: row.pais_id,
   usuarioId: row.usuario_id,
-  usuario: row.usuario
+  usuario: row.usuario,
+  fecha: row.created_at   // cuándo se publicó: Angular lo muestra junto al nombre
 });
 
 const valoracionPublica = (row) => ({

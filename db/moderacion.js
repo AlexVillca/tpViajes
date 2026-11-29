@@ -178,6 +178,23 @@ function tieneContacto(texto, censurado) {
   return REGEX_RED_SOCIAL.test(plano) && REGEX_PEDIDO_CONTACTO.test(plano);
 }
 
+// Saltos de línea permitidos: se puede escribir en varios renglones, pero con control.
+// Máximo de saltos en total y, como mucho, UNA línea en blanco seguida (como hacen YouTube y las redes).
+const MAX_SALTOS = 10;
+
+/**
+ * Aplica solo las reglas de los saltos de línea al texto.
+ * Cómo: unifica los saltos (\\r\\n -> \\n), junta 3 o más seguidos en 2 (una línea en blanco)
+ * y los que pasan del máximo total los cambia por un espacio. Sirve tanto al escribir como al guardar.
+ */
+function limitarSaltos(texto) {
+  let saltos = 0;
+  return texto
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n/g, () => (++saltos > MAX_SALTOS ? ' ' : '\n'));
+}
+
 /**
  * Función principal. Recibe el texto que escribió el usuario y devuelve:
  *   { ok: true, mensaje: "texto ya censurado" }   si se puede guardar
@@ -190,7 +207,14 @@ function validarMensaje(textoOriginal, maximo = MAX) {
   if (typeof textoOriginal !== 'string') return { ok: false, code: 'COMMENT_EMPTY' };
 
   // Saca los caracteres invisibles, los espacios de los costados y junta espacios dobles
-  const texto = textoOriginal.replace(REGEX_INVISIBLES, '').trim().replace(/\s+/g, ' ');
+  // Deja los saltos de línea (con límite), junta los demás espacios y saca los de los costados
+  const texto = limitarSaltos(
+    textoOriginal
+      .replace(REGEX_INVISIBLES, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[^\S\n]+/g, ' ')   // espacios y tabs repetidos -> uno solo (no toca los saltos)
+      .replace(/ ?\n ?/g, '\n')    // sin espacios pegados a un salto
+  ).trim().replace(/ {2,}/g, ' ');
 
   if (texto.length === 0) return { ok: false, code: 'COMMENT_EMPTY' };
   if (texto.length < MIN) return { ok: false, code: 'COMMENT_TOO_SHORT' };
@@ -208,7 +232,7 @@ function validarMensaje(textoOriginal, maximo = MAX) {
   if (/(.)\1{9,}/u.test(texto)) return { ok: false, code: 'COMMENT_SPAM' };
 
   // Spam 2: 6 o más palabras y menos del 40% distintas ("hola hola hola hola hola hola")
-  const palabras = texto.toLowerCase().split(' ');
+  const palabras = texto.toLowerCase().split(/\s+/);
   if (palabras.length >= 6 && new Set(palabras).size / palabras.length < 0.4) {
     return { ok: false, code: 'COMMENT_SPAM' };
   }
@@ -216,4 +240,4 @@ function validarMensaje(textoOriginal, maximo = MAX) {
   return { ok: true, mensaje: censurado };
 }
 
-module.exports = { validarMensaje, MIN, MAX };
+module.exports = { validarMensaje, limitarSaltos, MIN, MAX };

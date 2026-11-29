@@ -22,7 +22,7 @@ describe('AutoajustarDirective', () => {
     const { fixture, area } = crear();
     const alturaInicial = area.offsetHeight;
 
-    area.value = 'línea\n'.repeat(8);
+    area.value = 'texto largo '.repeat(30);
     area.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
@@ -34,12 +34,45 @@ describe('AutoajustarDirective', () => {
     const { fixture, area } = crear();
     const alturaInicial = area.offsetHeight;
 
-    area.value = 'línea\n'.repeat(8);
+    area.value = 'texto largo '.repeat(30);
     area.dispatchEvent(new Event('input'));
     area.value = '';
     fixture.detectChanges();
 
     expect(area.offsetHeight).toBe(alturaInicial);
+    fixture.nativeElement.remove();
+  });
+
+  function apretarEnter(area: HTMLTextAreaElement) {
+    area.setSelectionRange(area.value.length, area.value.length);
+    const evento = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    area.dispatchEvent(evento);
+    return evento.defaultPrevented;
+  }
+
+  it('Enter permite un salto de línea y una línea en blanco, pero no más seguidas', () => {
+    const { fixture, area } = crear();
+    area.value = 'hola';
+    expect(apretarEnter(area)).toBeFalse();
+    area.value = 'hola\n';
+    expect(apretarEnter(area)).toBeFalse();
+    area.value = 'hola\n\n';
+    expect(apretarEnter(area)).toBeTrue();
+    fixture.nativeElement.remove();
+  });
+
+  it('Enter se bloquea al llegar al máximo de saltos de línea', () => {
+    const { fixture, area } = crear();
+    area.value = 'a\n'.repeat(10);
+    expect(apretarEnter(area)).toBeTrue();
+    fixture.nativeElement.remove();
+  });
+
+  it('un texto pegado con muchos saltos seguidos queda con una sola línea en blanco', () => {
+    const { fixture, area } = crear();
+    area.value = 'hola\n\n\n\n\nmundo';
+    area.dispatchEvent(new Event('input'));
+    expect(area.value).toBe('hola\n\nmundo');
     fixture.nativeElement.remove();
   });
 });

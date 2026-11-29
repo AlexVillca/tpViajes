@@ -254,7 +254,7 @@ describe('conversión de filas de la base a la forma que usa el front', () => {
 
   test('comentarios y valoraciones pasan de nombres_con_guion a camelCase', () => {
     assert.deepEqual(comentarioPublico({ id: 'c1', mensaje: 'Hola', ciudad: 'Roma', pais_id: 'it', usuario_id: 'u1', usuario: 'ana', created_at: 'x' }),
-      { id: 'c1', mensaje: 'Hola', ciudad: 'Roma', paisId: 'it', usuarioId: 'u1', usuario: 'ana' });
+      { id: 'c1', mensaje: 'Hola', ciudad: 'Roma', paisId: 'it', usuarioId: 'u1', usuario: 'ana', fecha: 'x' });
     assert.deepEqual(valoracionPublica({ id: 'v1', ciudad: 'Roma', pais_id: 'it', usuario_id: 'u1', puntaje: 4 }),
       { id: 'v1', ciudad: 'Roma', paisId: 'it', usuarioId: 'u1', puntaje: 4 });
   });

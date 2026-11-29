@@ -96,6 +96,18 @@ describe('moderación: lo que se rechaza', () => {
     assert.equal(moderar('sos un @sshole'), 'sos un ****');
   });
 
+  test('saltos de línea: se respetan, con una sola línea en blanco seguida y un máximo en total', () => {
+    assert.equal(moderar('hola\nmundo lindo'), 'hola\nmundo lindo');
+    assert.equal(moderar('hola\n\n\n\n\nmundo'), 'hola\n\nmundo');
+    assert.equal(moderar('  hola   \n   mundo  '), 'hola\nmundo');
+    assert.equal(moderar('hola\r\nmundo'), 'hola\nmundo');
+    // 15 renglones: pasados los 10 saltos, el resto se junta con espacios
+    const quince = Array.from({ length: 15 }, (_, i) => `linea${i}`).join('\n');
+    assert.equal((moderar(quince).match(/\n/g) ?? []).length, 10);
+    // la censura también funciona entre renglones
+    assert.equal(moderar('sos\nuna puta'), 'sos\nuna ****');
+  });
+
   test('vacío, muy corto o demasiado largo', () => {
     assert.equal(moderar('   '), 'COMMENT_EMPTY');
     assert.equal(moderar('ab'), 'COMMENT_TOO_SHORT');

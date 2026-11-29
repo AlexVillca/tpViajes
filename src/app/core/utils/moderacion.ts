@@ -190,6 +190,23 @@ function tieneContacto(texto: string, censurado: string): boolean {
   return REGEX_RED_SOCIAL.test(plano) && REGEX_PEDIDO_CONTACTO.test(plano);
 }
 
+// Saltos de línea permitidos: se puede escribir en varios renglones, pero con control.
+// Máximo de saltos en total y, como mucho, UNA línea en blanco seguida (como hacen YouTube y las redes).
+export const COMENTARIO_MAX_SALTOS = 10;
+
+/**
+ * Aplica solo las reglas de los saltos de línea al texto.
+ * Cómo: unifica los saltos (\\r\\n -> \\n), junta 3 o más seguidos en 2 (una línea en blanco)
+ * y los que pasan del máximo total los cambia por un espacio. Sirve tanto al escribir como al guardar.
+ */
+export function limitarSaltos(texto: string): string {
+  let saltos = 0;
+  return texto
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n/g, () => (++saltos > COMENTARIO_MAX_SALTOS ? ' ' : '\n'));
+}
+
 /**
  * Función principal. Recibe lo que escribió el usuario y decide qué hacer.
  * Cómo: limpia espacios, revisa largo, email, link y spam en ese orden,
@@ -198,7 +215,14 @@ function tieneContacto(texto: string, censurado: string): boolean {
  */
 export function validarComentario(textoOriginal: string): ResultadoModeracion {
   // Saca espacios de los costados y junta espacios dobles
-  const texto = textoOriginal.replace(REGEX_INVISIBLES, '').trim().replace(/\s+/g, ' ');
+  // Deja los saltos de línea (con límite), junta los demás espacios y saca los de los costados
+  const texto = limitarSaltos(
+    textoOriginal
+      .replace(REGEX_INVISIBLES, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[^\S\n]+/g, ' ')   // espacios y tabs repetidos -> uno solo (no toca los saltos)
+      .replace(/ ?\n ?/g, '\n')    // sin espacios pegados a un salto
+  ).trim().replace(/ {2,}/g, ' ');
 
   if (texto.length === 0) return { ok: false, code: 'COMMENT_EMPTY' };
   if (texto.length < COMENTARIO_MIN) return { ok: false, code: 'COMMENT_TOO_SHORT' };
@@ -216,7 +240,7 @@ export function validarComentario(textoOriginal: string): ResultadoModeracion {
   if (/(.)\1{9,}/u.test(texto)) return { ok: false, code: 'COMMENT_SPAM' };
 
   // Spam 2: 6 o más palabras y menos del 40% distintas ("hola hola hola hola hola hola")
-  const palabras = texto.toLowerCase().split(' ');
+  const palabras = texto.toLowerCase().split(/\s+/);
   if (palabras.length >= 6 && new Set(palabras).size / palabras.length < 0.4) {
     return { ok: false, code: 'COMMENT_SPAM' };
   }

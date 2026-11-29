@@ -24,48 +24,52 @@
       <li *ngFor="let comentarioActual of comentariosPagina">
         <div
           class="relative break-words rounded-2xl border border-solid border-superficie-linea bg-white/95 p-4 text-sm leading-relaxed text-tinta-suave shadow-sm [overflow-wrap:anywhere]"
-          [class.pr-12]="puedeReportar(comentarioActual)"
         >
-          <!-- Menú de los tres puntos (arriba a la derecha). Solo en comentarios ajenos y con la sesión iniciada. -->
-          <div class="absolute right-2 top-2" *ngIf="puedeReportar(comentarioActual)">
-            <button
-              type="button"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-full text-tinta-suave hover:bg-superficie-linea hover:text-tinta"
-              aria-haspopup="menu"
-              [attr.aria-expanded]="menuAbiertoId === comentarioActual.id"
-              [attr.aria-label]="'comentarios.opciones' | translate: { usuario: comentarioActual.usuario }"
-              (click)="alternarMenu(comentarioActual.id, $event)"
-            >
-              <svg viewBox="0 0 24 24" class="h-5 w-5 fill-current" aria-hidden="true">
-                <circle cx="12" cy="5" r="2" />
-                <circle cx="12" cy="12" r="2" />
-                <circle cx="12" cy="19" r="2" />
-              </svg>
-            </button>
+          <!-- Cabecera: nombre de usuario arriba a la izquierda, la fecha al lado y los tres puntos a la derecha -->
+          <div class="flex items-center gap-2">
+            <strong class="font-semibold text-tinta">{{ comentarioActual.usuario }}</strong>
+            <span class="text-xs text-tinta-suave" *ngIf="comentarioActual.fecha">{{ formatearFecha(comentarioActual.fecha) }}</span>
 
-            <!-- Opciones del menú: por ahora solo "Reportar" (queda desactivada si ya lo reportó). -->
-            <div
-              role="menu"
-              class="absolute right-0 top-full z-10 mt-1 min-w-36 rounded-xl border border-solid border-superficie-linea bg-white py-1 shadow-md"
-              *ngIf="menuAbiertoId === comentarioActual.id"
-            >
+            <!-- Menú de los tres puntos (en la esquina derecha, alineados con el nombre). Solo en comentarios ajenos y con la sesión iniciada. -->
+            <div class="relative -my-1 -mr-2 ml-auto" *ngIf="puedeReportar(comentarioActual)">
               <button
                 type="button"
-                role="menuitem"
-                class="block w-full px-3 py-2 text-left text-xs font-semibold text-tinta hover:bg-superficie-linea disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
-                [disabled]="reportados.has(comentarioActual.id!)"
-                [attr.aria-label]="'comentarios.reportarDe' | translate: { usuario: comentarioActual.usuario }"
-                (click)="pedirReportar(comentarioActual)"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-full text-tinta-suave hover:bg-superficie-linea hover:text-tinta"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuAbiertoId === comentarioActual.id"
+                [attr.aria-label]="'comentarios.opciones' | translate: { usuario: comentarioActual.usuario }"
+                (click)="alternarMenu(comentarioActual.id, $event)"
               >
-                {{ (reportados.has(comentarioActual.id!) ? 'comentarios.reportadoBoton' : 'comentarios.reportar') | translate }}
+                <svg viewBox="0 0 24 24" class="h-5 w-5 fill-current" aria-hidden="true">
+                  <circle cx="12" cy="5" r="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <circle cx="12" cy="19" r="2" />
+                </svg>
               </button>
+
+              <!-- Opciones del menú: por ahora solo "Reportar" (queda desactivada si ya lo reportó). -->
+              <div
+                role="menu"
+                class="absolute right-0 top-full z-10 mt-1 min-w-36 rounded-xl border border-solid border-superficie-linea bg-white py-1 shadow-md"
+                *ngIf="menuAbiertoId === comentarioActual.id"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-tinta hover:bg-superficie-linea disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+                  [disabled]="reportados.has(comentarioActual.id!)"
+                  [attr.aria-label]="'comentarios.reportarDe' | translate: { usuario: comentarioActual.usuario }"
+                  (click)="pedirReportar(comentarioActual)"
+                >
+                  {{ (reportados.has(comentarioActual.id!) ? 'comentarios.reportadoBoton' : 'comentarios.reportar') | translate }}
+                </button>
+              </div>
             </div>
           </div>
 
-          <strong class="font-semibold text-tinta">{{ comentarioActual.usuario }}:</strong>
-
           <ng-container *ngIf="comentarioEnEdicionId !== comentarioActual.id; else edicionTpl">
-            {{ comentarioActual.mensaje }}
+            <!-- whitespace-pre-line: respeta los saltos de línea que escribió el usuario -->
+            <p class="m-0 mt-1 whitespace-pre-line">{{ comentarioActual.mensaje }}</p>
           </ng-container>
 
           <ng-template #edicionTpl>

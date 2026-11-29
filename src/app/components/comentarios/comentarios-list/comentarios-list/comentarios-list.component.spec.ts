@@ -193,3 +193,26 @@ describe('ComentariosListComponent - reportar comentarios', () => {
     expect(fixture.componentInstance.comentarioAReportar).toBeNull();
   });
 });
+
+describe('ComentariosListComponent - fecha del comentario', () => {
+  it('muestra la fecha de publicación (día, mes y año) al lado del nombre', () => {
+    const getComentarios = jasmine.createSpy('getComentarios').and.returnValue(
+      of([{ id: '1', mensaje: 'Linda ciudad', ciudad: 'Córdoba', paisId: 'ar', usuarioId: '9', usuario: 'otra', fecha: '2026-11-29T15:00:00.000Z' }]));
+
+    TestBed.configureTestingModule({
+      imports: [ComentariosListComponent],
+      providers: [proveerTraducciones(),
+        { provide: ComentariosService, useValue: { getComentarios } },
+        { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Córdoba' }) } },
+        { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'ar', nombre: 'Argentina' }) } },
+        { provide: IdUsuarioService, useValue: { id$: of(null) } }
+      ]
+    });
+    const fixture = TestBed.createComponent(ComentariosListComponent);
+    fixture.detectChanges();
+
+    const texto = fixture.nativeElement.textContent;
+    expect(texto).toContain('otra');
+    expect(texto).toContain('29 de noviembre de 2026');
+  });
+});

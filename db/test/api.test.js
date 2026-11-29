@@ -327,7 +327,7 @@ describe('comentarios', () => {
     const r = await pedir('GET', `/comentarios?paisId=ar&ciudad=${encodeURIComponent('Córdoba')}`);
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.map(c => c.mensaje), ['Primero', 'Segundo'], 'del más viejo al más nuevo');
-    assert.deepEqual(Object.keys(r.cuerpo[0]).sort(), ['ciudad', 'id', 'mensaje', 'paisId', 'usuario', 'usuarioId']);
+    assert.deepEqual(Object.keys(r.cuerpo[0]).sort(), ['ciudad', 'fecha', 'id', 'mensaje', 'paisId', 'usuario', 'usuarioId']);
     assert.equal((await pedir('GET', '/comentarios')).cuerpo.length, 3, 'sin filtros vienen todos');
   });
 
