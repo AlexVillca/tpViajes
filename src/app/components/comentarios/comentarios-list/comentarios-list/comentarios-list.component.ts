@@ -12,7 +12,8 @@ import { PaisDataService } from '../../../../core/service/pais-data.service';
 import { FeedbackService } from '../../../../core/service/feedback.service';
 import { PopUpConfirmarComponent } from '../../../utils/pop-up-confirmar/pop-up-confirmar.component';
 import { TranslatePipe } from '@ngx-translate/core';
-
+import { HttpErrorResponse } from '@angular/common/http';
+import {validarComentario, COMENTARIO_MAX} from '../../../../core/utils/moderacion';
 @Component({
   selector: 'app-comentarios-list',
   standalone: true,
@@ -31,6 +32,23 @@ export class ComentariosListComponent implements OnInit {
   comentarioEnEdicionId: string | null = null;
   mensajeEditado = '';
   errorEdicion = '';
+
+    /** Límite de caracteres, para usarlo también en el HTML (maxlength y contador). */
+  readonly maxCaracteres = COMENTARIO_MAX;
+
+  /** true mientras se guarda la edición: evita apretar el botón dos veces. */
+  guardandoEdicion = false;
+
+  /**
+   * Traduce el motivo de rechazo (code) a la clave del mensaje que ve el usuario.
+   */
+  private readonly ERRORES: Record<string, string> = {
+    COMMENT_TOO_SHORT: 'mensajes.comentarioMinimo',
+    COMMENT_TOO_LONG: 'mensajes.comentarioLargo',
+    COMMENT_URL: 'mensajes.comentarioSinLinks',
+    COMMENT_EMAIL: 'mensajes.comentarioSinEmail',
+    COMMENT_SPAM: 'mensajes.comentarioSpam'
+  };
 
   comentarioAEliminar: Comentario | null = null;
 
@@ -114,7 +132,7 @@ export class ComentariosListComponent implements OnInit {
     this.errorEdicion = '';
   }
 
-  guardarEdicion(comentario: Comentario): void {
+ /** guardarEdicion(comentario: Comentario): void {
     if (!comentario.id) {
       return;
     }
@@ -139,7 +157,47 @@ export class ComentariosListComponent implements OnInit {
         this.feedback.error(error.message);
       }
     });
+  }*/
+
+    /**
+ * Guarda la edición de un comentario propio.
+ * Cómo: 1) lo pasa por el filtro: si hay link/email/spam o es muy corto,
+ * muestra el motivo en el recuadro de edición y no guarda,
+ * 2) si tiene malas palabras, las cambia por ****,
+ * 3) si el servidor rechaza el cambio, muestra el motivo que mande.
+ */
+guardarEdicion(comentario: Comentario): void {
+  if (!comentario.id || this.guardandoEdicion) {
+    return;
   }
+
+  const resultado = validarComentario(this.mensajeEditado);
+
+  if (!resultado.ok) {
+    this.errorEdicion = this.ERRORES[resultado.code] ?? 'mensajes.comentarioMinimo';
+    return;
+  }
+
+  this.errorEdicion = '';
+  this.guardandoEdicion = true;
+
+  this.cs.updateComentario(comentario.id, { mensaje: resultado.mensaje }).subscribe({
+    next: (comentarioActualizado) => {
+      this.listaComentarios = this.listaComentarios.map((item) =>
+        item.id === comentarioActualizado.id ? comentarioActualizado : item
+      );
+
+      this.guardandoEdicion = false;
+      this.cancelarEdicion();
+      this.feedback.success('mensajes.comentarioEditado');
+    },
+    error: (error: HttpErrorResponse) => {
+      this.guardandoEdicion = false;
+      const clave = this.ERRORES[error.error?.code];
+      this.feedback.error(clave ?? 'mensajes.errorComentario');
+    }
+  });
+}
 
   pedirEliminar(comentario: Comentario): void {
     if (!this.esComentarioPropio(comentario) || !comentario.id) {
@@ -229,4 +287,5 @@ export class ComentariosListComponent implements OnInit {
   getComentariosDeCiudadActual(): Comentario[] {
     return this.listaComentarios;
   }
-}
+}import { from } from 'rxjs';
+

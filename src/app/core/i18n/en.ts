@@ -631,6 +631,14 @@ export const en: Diccionario = {
     juegoPartidaVencida: 'The game was interrupted: a new one is starting.',
     juegoCorrecto: 'Correct!',
     juegoAgotados: 'Out of attempts. Restarting...',
-    juegoIncorrecto: 'Wrong, try again.'
+    juegoIncorrecto: 'Wrong, try again.',
+    comentarioLargo: 'Comments cannot exceed 500 characters.',
+    comentarioSinLinks: 'Links are not allowed in comments.',
+    comentarioSinEmail: 'Email addresses are not allowed in comments.',
+    comentarioSpam: 'This comment looks like spam.',
+    comentarioDuplicado: 'You already posted this same comment.',
+    comentarioLimiteHora: 'You reached the hourly comment limit. Try again in a while.',
+    comentarioLimiteDia: 'You reached the daily comment limit. Try again tomorrow.',
+    errorComentario: 'The comment could not be posted. Please try again.',
   }
 };

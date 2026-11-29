@@ -633,7 +633,15 @@ export const es = {
     juegoPartidaVencida: 'La partida se cortó: empieza una nueva.',
     juegoCorrecto: '¡Correcto!',
     juegoAgotados: 'Intentos agotados. Reiniciando...',
-    juegoIncorrecto: 'Incorrecto, intenta de nuevo.'
+    juegoIncorrecto: 'Incorrecto, intenta de nuevo.',
+    comentarioLargo: 'El comentario no puede superar los 500 caracteres.',
+    comentarioSinLinks: 'No se permiten links en los comentarios.',
+    comentarioSinEmail: 'No se permiten correos electrónicos en los comentarios.',
+    comentarioSpam: 'El comentario parece spam.',
+    comentarioDuplicado: 'Ya publicaste este mismo comentario.',
+    comentarioLimiteHora: 'Llegaste al límite de comentarios por hora. Probá de nuevo en un rato.',
+    comentarioLimiteDia: 'Llegaste al límite de comentarios por día. Probá de nuevo mañana.',
+    errorComentario: 'No se pudo publicar el comentario. Probá de nuevo.',
   }
 };
 
