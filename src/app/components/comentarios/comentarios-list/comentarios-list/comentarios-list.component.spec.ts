@@ -216,3 +216,79 @@ describe('ComentariosListComponent - fecha del comentario', () => {
     expect(texto).toContain('29 de noviembre de 2026');
   });
 });
+
+describe('ComentariosListComponent - un comentario por ciudad', () => {
+  const comentarios: Comentario[] = [
+    { id: 'ajeno', mensaje: 'Comentario de otra persona', ciudad: 'Fez', paisId: 'ma', usuarioId: '9', usuario: 'otra' },
+    { id: 'propio', mensaje: 'Mi comentario', ciudad: 'Fez', paisId: 'ma', usuarioId: '1', usuario: 'yo' }
+  ];
+
+  function crear(lista: Comentario[], deleteComentario = jasmine.createSpy('deleteComentario').and.returnValue(of(void 0))) {
+    TestBed.configureTestingModule({
+      imports: [ComentariosListComponent],
+      providers: [proveerTraducciones(),
+        { provide: ComentariosService, useValue: { getComentarios: () => of(lista), deleteComentario } },
+        { provide: CiudadDataService, useValue: { ciudad$: new BehaviorSubject({ nombre: 'Fez' }) } },
+        { provide: PaisDataService, useValue: { pais$: new BehaviorSubject({ id: 'ma', nombre: 'Marruecos' }) } },
+        { provide: IdUsuarioService, useValue: { id$: of('1') } },
+        { provide: FeedbackService, useValue: jasmine.createSpyObj('FeedbackService', ['success', 'error']) },
+        provideHttpClient(), provideHttpClientTesting()
+      ]
+    });
+    const fixture = TestBed.createComponent(ComentariosListComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('si ya comentaste, en lugar del formulario aparece tu comentario arriba y los de los demás debajo', () => {
+    const fixture = crear(comentarios);
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('app-comentarios')).toBeNull();
+    expect(el.textContent).toContain('Tu comentario');
+
+    const textos = el.textContent ?? '';
+    expect(textos.indexOf('Mi comentario')).toBeGreaterThan(-1);
+    expect(textos.indexOf('Mi comentario')).toBeLessThan(textos.indexOf('Comentario de otra persona'));
+  });
+
+  it('si todavía no comentaste, se ve el formulario y no aparece "Tu comentario"', () => {
+    const fixture = crear([comentarios[0]]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('app-comentarios')).not.toBeNull();
+    expect(el.textContent).not.toContain('Tu comentario');
+  });
+
+  it('al eliminar tu comentario vuelve a aparecer el formulario', () => {
+    const fixture = crear(comentarios);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-comentarios')).toBeNull();
+
+    fixture.componentInstance.pedirEliminar(comentarios[1]);
+    fixture.componentInstance.confirmarEliminar();
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-comentarios')).not.toBeNull();
+    expect(el.textContent).not.toContain('Mi comentario');
+  });
+
+  it('Editar y Eliminar también quedan a la derecha', () => {
+    const fixture = crear(comentarios);
+    const botones = fixture.nativeElement.querySelector('.justify-end');
+    expect(botones).not.toBeNull();
+    expect(botones.textContent).toContain('Editar');
+    expect(botones.textContent).toContain('Eliminar');
+  });
+
+  it('los botones Guardar y Cancelar de la edición quedan a la derecha', () => {
+    const fixture = crear(comentarios);
+    fixture.componentInstance.iniciarEdicion(comentarios[1]);
+    fixture.detectChanges();
+
+    const botones = fixture.nativeElement.querySelector('.justify-end');
+    expect(botones).not.toBeNull();
+    expect(botones.textContent).toContain('Guardar');
+    expect(botones.textContent).toContain('Cancelar');
+  });
+});

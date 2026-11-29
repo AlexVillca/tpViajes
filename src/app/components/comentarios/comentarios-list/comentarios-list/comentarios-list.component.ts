@@ -277,15 +277,29 @@ guardarEdicion(comentario: Comentario): void {
     });
   }
 
-  get totalPaginas(): number {
-    return Math.max(1, Math.ceil(this.getComentariosDeCiudadActual().length / this.comentariosPorPagina));
+  /**
+   * Tu comentario en esta ciudad, si ya comentaste (solo se permite uno por ciudad).
+   * Mientras exista, en lugar del formulario se muestra este comentario con editar y eliminar;
+   * si lo eliminás, vuelve a aparecer el formulario como si fuera la primera vez.
+   */
+  get miComentario(): Comentario | undefined {
+    return this.getComentariosDeCiudadActual().find(c => this.esComentarioPropio(c));
   }
 
-  /** Comentarios de la página actual, del más nuevo al más viejo. */
+  /** Los comentarios de los demás usuarios: son los que se paginan (el tuyo va aparte, arriba de todo). */
+  get otrosComentarios(): Comentario[] {
+    return this.getComentariosDeCiudadActual().filter(c => !this.esComentarioPropio(c));
+  }
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.otrosComentarios.length / this.comentariosPorPagina));
+  }
+
+  /** Comentarios de los demás en la página actual, del más nuevo al más viejo. */
   get comentariosPagina(): Comentario[] {
     const pagina = Math.min(this.paginaActual, this.totalPaginas);
     const inicio = (pagina - 1) * this.comentariosPorPagina;
-    return [...this.getComentariosDeCiudadActual()].reverse().slice(inicio, inicio + this.comentariosPorPagina);
+    return [...this.otrosComentarios].reverse().slice(inicio, inicio + this.comentariosPorPagina);
   }
 
   paginaAnterior(): void {

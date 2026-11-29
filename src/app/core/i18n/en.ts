@@ -297,6 +297,7 @@ export const en: Diccionario = {
     reportar: 'Report',
     reportadoBoton: 'Reported',
     opciones: 'Options for the comment by {{usuario}}',
+    tuComentario: 'Your comment',
     limiteCaracteres: 'You have reached the character limit.',
     reportarDe: 'Report the comment by {{usuario}}',
     confirmarReportar: 'Report this comment by {{usuario}}? An administrator will review it.',

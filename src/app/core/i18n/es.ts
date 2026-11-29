@@ -299,6 +299,7 @@ export const es = {
     reportar: 'Reportar',
     reportadoBoton: 'Reportado',
     opciones: 'Opciones del comentario de {{usuario}}',
+    tuComentario: 'Tu comentario',
     limiteCaracteres: 'Llegaste al límite de caracteres.',
     reportarDe: 'Reportar el comentario de {{usuario}}',
     confirmarReportar: '¿Reportar este comentario de {{usuario}}? Un administrador lo va a revisar.',
