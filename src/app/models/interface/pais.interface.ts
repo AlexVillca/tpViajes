@@ -1,5 +1,3 @@
-import { Usuario } from "./usuario.interface";
-
 export interface Pais {
   nombre: string;
   nombreOficial?: string;

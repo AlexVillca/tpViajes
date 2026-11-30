@@ -86,10 +86,6 @@ export class NavbarComponent implements OnInit{
     this.usuariosService.logout().subscribe(() => this.routerService.navigate(['home']));
   }
 
-  goToUserProfile() {
-    this.routerService.navigate(['fichaUser']);
-  }
-
   @HostListener('document:click', ['$event'])
   handleClickOutside(event: Event) {
     const target = event.target as HTMLElement;
