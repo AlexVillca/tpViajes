@@ -30,7 +30,7 @@
       <button type="button" role="tab" [id]="'pestania-' + p" [attr.aria-selected]="pestania === p" [attr.aria-controls]="'panel-' + p"
         [tabindex]="pestania === p ? 0 : -1" (click)="elegirPestania(p)" (keydown)="moverPestania($event, p)"
         class="-mb-px cursor-pointer rounded-t-xl border border-b-0 border-solid px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco"
-        [ngClass]="pestania === p ? 'border-superficie-linea bg-white text-marca-texto' : 'border-transparent bg-transparent text-tinta-media hover:text-marca-texto'">
+        [ngClass]="pestania === p ? 'border-superficie-linea bg-fondo text-marca-texto' : 'border-transparent bg-transparent text-tinta-media hover:text-marca-texto'">
         {{ 'admin.pestanias.' + p | translate }}
       </button>
     }

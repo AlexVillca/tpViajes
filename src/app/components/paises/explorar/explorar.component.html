@@ -9,12 +9,12 @@
   <div class="mb-4 flex flex-wrap gap-2" role="group" [attr.aria-label]="'explorar.filtroContinente' | translate">
     <button type="button" (click)="filtrar('todos')" [attr.aria-pressed]="continenteSeleccionado === 'todos'"
       class="rounded-xl border border-solid px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco"
-      [ngClass]="continenteSeleccionado === 'todos' ? 'border-marca bg-marca text-white' : 'border-superficie-borde bg-white text-tinta-media hover:bg-superficie-clara'">
+      [ngClass]="continenteSeleccionado === 'todos' ? 'border-marca bg-marca text-white' : 'border-superficie-borde bg-fondo text-tinta-media hover:bg-superficie-clara'">
       {{ 'explorar.todos' | translate }}
     </button>
     <button *ngFor="let c of continentes" type="button" (click)="filtrar(c)" [attr.aria-pressed]="continenteSeleccionado === c"
       class="rounded-xl border border-solid px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco"
-      [ngClass]="continenteSeleccionado === c ? 'border-marca bg-marca text-white' : 'border-superficie-borde bg-white text-tinta-media hover:bg-superficie-clara'">
+      [ngClass]="continenteSeleccionado === c ? 'border-marca bg-marca text-white' : 'border-superficie-borde bg-fondo text-tinta-media hover:bg-superficie-clara'">
       {{ claveContinente(c) | translate }}
     </button>
   </div>
@@ -30,7 +30,7 @@
 
     <!-- Lista accesible de países: alternativa por teclado/lector de pantalla, en panel compacto -->
     <aside class="lg:w-[250px] lg:shrink-0" [attr.aria-label]="'explorar.listaPaises' | translate">
-      <div class="flex h-full flex-col overflow-hidden rounded-2xl border border-solid border-superficie-linea bg-white/70">
+      <div class="flex h-full flex-col overflow-hidden rounded-2xl border border-solid border-superficie-linea bg-fondo/70">
         <div class="flex items-baseline justify-between gap-2 border-0 border-b border-solid border-superficie-linea px-3 py-2">
           <h2 class="m-0 text-xs font-bold uppercase tracking-wide text-tinta-suave">{{ 'explorar.listaPaises' | translate }}</h2>
           <span class="text-xs font-semibold tabular-nums text-tinta-suave">{{ paisesVisibles.length }}</span>

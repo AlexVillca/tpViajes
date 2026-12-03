@@ -2,7 +2,7 @@
   <p class="m-0 rounded-xl border border-solid border-superficie-borde bg-superficie p-4 text-sm text-tinta-suave motion-safe:animate-pulse" *ngIf="cargando" role="status" aria-live="polite">{{ 'clima.cargando' | translate }}</p>
   <p class="m-0 rounded-xl border border-solid border-peligro-borde bg-peligro-fondo p-4 text-sm leading-relaxed text-peligro-oscuro" *ngIf="error && !cargando" role="alert">🌡️ {{ error | translate }}</p>
 
-  <div class="flex flex-col items-start gap-4 rounded-2xl border border-solid border-superficie-resalte bg-gradient-to-br from-superficie-clara to-white p-4 shadow-sm sm:flex-row sm:items-center sm:gap-5 sm:p-5" *ngIf="clima && !cargando && !error" role="region" [attr.aria-label]="'clima.titulo' | translate">
+  <div class="flex flex-col items-start gap-4 rounded-2xl border border-solid border-superficie-resalte bg-gradient-to-br from-superficie-clara to-fondo p-4 shadow-sm sm:flex-row sm:items-center sm:gap-5 sm:p-5" *ngIf="clima && !cargando && !error" role="region" [attr.aria-label]="'clima.titulo' | translate">
     <div class="shrink-0 text-5xl leading-none" aria-hidden="true">{{ clima.emoji }}</div>
     <div class="flex min-w-0 flex-col gap-1">
       <span class="text-3xl font-bold leading-tight tabular-nums tracking-tight text-tinta sm:text-4xl">{{ clima.temperatura | numero: '1.0-0' }}°C</span>
@@ -17,7 +17,7 @@
   <div *ngIf="clima && !cargando && !error && clima.pronostico.length">
     <p class="m-0 mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'clima.pronostico' | translate }}</p>
     <div class="grid grid-cols-3 gap-2" role="list">
-      <div class="flex flex-col items-center gap-0.5 rounded-xl border border-solid border-superficie-linea bg-white/80 px-2 py-2.5 text-center" role="listitem" *ngFor="let dia of clima.pronostico">
+      <div class="flex flex-col items-center gap-0.5 rounded-xl border border-solid border-superficie-linea bg-fondo/80 px-2 py-2.5 text-center" role="listitem" *ngFor="let dia of clima.pronostico">
         <span class="text-xs font-semibold capitalize text-tinta-suave">{{ diaCorto(dia.fecha) }}</span>
         <span class="text-2xl leading-none" aria-hidden="true">{{ dia.emoji }}</span>
         <span class="text-sm font-bold tabular-nums text-tinta">{{ dia.tempMax | numero: '1.0-0' }}°</span>

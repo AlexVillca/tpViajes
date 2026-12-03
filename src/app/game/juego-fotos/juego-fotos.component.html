@@ -1,0 +1,54 @@
+<div class="min-w-0 rounded-3xl border border-solid border-fondo/80 bg-fondo/90 p-4 shadow-[0_8px_30px_rgba(22,78,110,0.07)] sm:p-6">
+  <h2 class="m-0 mb-1 text-center text-xl font-bold text-marca-oscuro sm:text-2xl">{{ 'juego.fotos.titulo' | translate }}</h2>
+  <p class="m-0 mb-4 text-center text-sm text-tinta-suave">{{ 'juego.fotos.ayuda' | translate }}</p>
+
+  <p class="m-0 mb-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm font-semibold text-tinta-media" aria-live="polite">
+    <span>{{ 'juego.fotos.racha' | translate: { n: racha } }}</span>
+    <span>{{ 'juego.fotos.mejorRacha' | translate: { n: mejorRacha } }}</span>
+  </p>
+
+  @if (cargando) {
+    <div class="estado" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'juego.fotos.cargando' | translate }}</div>
+  } @else if (error) {
+    <p class="aviso-error" role="alert">{{ error | translate }}</p>
+  } @else if (foto) {
+    <figure class="m-0">
+      <img class="mx-auto block aspect-[4/3] w-full max-w-xl rounded-2xl border border-solid border-superficie-linea bg-superficie object-cover shadow-sm"
+        [src]="foto.atraccion.imagen" [alt]="resuelta ? (foto.atraccion | dato:'nombre') : ('juego.fotos.altFoto' | translate)" />
+      <figcaption class="mx-auto mt-1 max-w-xl text-right text-xs text-tinta-suave">
+        @if (resuelta && foto.atraccion.fuenteImagen) {
+          <a class="enlace" [href]="foto.atraccion.fuenteImagen" target="_blank" rel="noopener">{{ foto.atraccion.creditoImagen ? ('ciudad.creditoFotoDe' | translate: { credito: foto.atraccion.creditoImagen }) : ('ciudad.creditoFoto' | translate) }}</a>
+        } @else {
+          <!-- Antes de responder, el crédito va sin link: la dirección del archivo podría decir dónde es. -->
+          {{ foto.atraccion.creditoImagen ? ('ciudad.creditoFotoDe' | translate: { credito: foto.atraccion.creditoImagen }) : ('ciudad.creditoFoto' | translate) }}
+        }
+      </figcaption>
+    </figure>
+
+    <ul class="m-0 mt-4 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" [attr.aria-label]="'juego.fotos.opciones' | translate">
+      @for (opcion of opciones; track opcion.pais.id + opcion.ciudad.nombre) {
+        <li class="m-0 min-w-0">
+          <button type="button"
+            class="h-full min-h-14 w-full cursor-pointer break-words rounded-xl border border-solid border-superficie-borde bg-superficie px-5 py-3 text-base font-semibold leading-snug text-marca-texto transition-colors hover:bg-superficie-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marca-foco disabled:cursor-not-allowed motion-reduce:transition-none"
+            [ngClass]="claseOpcion(opcion)"
+            [disabled]="resuelta || elegidas.has(opcion)" (click)="elegir(opcion)">
+            {{ opcion.ciudad | dato:'nombre' }}<span class="block text-sm font-medium opacity-80">{{ opcion.pais | dato:'nombre' }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+
+    <p class="m-0 mt-4 min-h-6 text-center text-base font-semibold" [class.text-exito]="acerto" [class.text-peligro]="mensaje && !acerto" role="status" aria-live="polite" aria-atomic="true">
+      @if (mensaje) { {{ mensaje | translate }} }
+      @if (resuelta) {
+        <span class="mt-1 block text-sm font-medium text-tinta-media">{{ 'juego.fotos.respuesta' | translate: { atraccion: (foto.atraccion | dato:'nombre'), ciudad: (foto.ciudad | dato:'nombre'), pais: (foto.pais | dato:'nombre') } }}</span>
+      }
+    </p>
+
+    @if (resuelta) {
+      <div class="mt-3 flex justify-center">
+        <button type="button" class="btn btn-primario" (click)="siguiente()">{{ 'juego.fotos.otra' | translate }}</button>
+      </div>
+    }
+  }
+</div>

@@ -186,6 +186,16 @@ export class InfoPaisComponent implements OnInit, OnChanges, OnDestroy {
     return this.idioma.esIngles ? nombre : REGIONES_ES[nombre] ?? nombre;
   }
 
+  /** Nombre del día con el que empieza la semana en el país, en el idioma de la página ("lunes", "Sunday"...). */
+  diaDeInicio(dia: string): string {
+    const numero = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(dia);
+    if (numero < 0) return dia;
+    // El 2 de enero de 2000 fue domingo: sumándole el número del día se llega a ese día de la semana.
+    const fecha = new Date(2000, 0, 2 + numero);
+    const nombre = new Intl.DateTimeFormat(this.idioma.locale, { weekday: 'long' }).format(fecha);
+    return nombre.charAt(0).toUpperCase() + nombre.slice(1);
+  }
+
   limitrofes(info: PaisInfo): string[] {
     return this.idioma.esIngles && info.limitrofesEn?.length ? info.limitrofesEn : info.limitrofes;
   }

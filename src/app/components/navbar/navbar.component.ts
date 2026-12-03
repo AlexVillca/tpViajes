@@ -7,6 +7,7 @@ import { UsuariosService } from '../../core/service/usuarios.service';
 import { CommonModule } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { SelectorIdiomaComponent } from '../utils/selector-idioma/selector-idioma.component';
+import { SelectorTemaComponent } from '../utils/selector-tema/selector-tema.component';
 
 /**
  * Barra de navegación superior: enlaces a las secciones, selector de idioma y menú de usuario
@@ -16,7 +17,7 @@ import { SelectorIdiomaComponent } from '../utils/selector-idioma/selector-idiom
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [RouterModule,CommonModule, TranslatePipe, SelectorIdiomaComponent],
+  imports: [RouterModule,CommonModule, TranslatePipe, SelectorIdiomaComponent, SelectorTemaComponent],
   templateUrl: './navbar.component.html'
 })
 export class NavbarComponent implements OnInit{
@@ -44,7 +45,9 @@ export class NavbarComponent implements OnInit{
       if (segmentos[0] === 'favoritos') return 'favoritos';
       if (segmentos[0] === 'Juego') return 'minijuego';
       if (segmentos[0] === 'ranking') return 'ranking';
+      if (segmentos[0] === 'mi-mapa') return 'mi-mapa';
     }
+    if (segmentos[0] === 'viajes') return 'viajes';
 
     if (segmentos.length === 2 && segmentos[0] === 'listaCiudadesComp') {
       return 'favoritos';

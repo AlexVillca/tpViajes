@@ -11,6 +11,7 @@ import { PaisesService } from '../../../core/service/paises.service';
 import { Pais } from '../../../models/interface/pais.interface';
 import { CardComponent } from "../../utils/card/card.component";
 import { TranslatePipe } from '@ngx-translate/core';
+import { RecomendacionesComponent } from '../recomendaciones/recomendaciones.component';
 
 /**
  * Página de favoritos: muestra las listas de ciudades guardadas del usuario como tarjetas, cada una
@@ -19,7 +20,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 @Component({
   selector: 'app-lista-de-listas',
   standalone: true,
-  imports: [CommonModule, RouterModule, CardComponent, TranslatePipe],
+  imports: [CommonModule, RouterModule, CardComponent, TranslatePipe, RecomendacionesComponent],
   templateUrl: './lista-de-listas.component.html'
 })
 export class ListaDeListasComponent implements OnInit {
@@ -31,6 +32,9 @@ export class ListaDeListasComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   listas: ImagenesLista[] = [];
+  /** Las listas y los países tal como llegan: los usa "Te puede gustar". */
+  listasFav: ListaFav[] = [];
+  paises: Pais[] = [];
   cargando = false;
   errorCarga = '';
 
@@ -48,6 +52,8 @@ export class ListaDeListasComponent implements OnInit {
                 next: (lista) => {
                   this.paisesService.getPaises().subscribe({
                     next: (paises) => {
+                      this.listasFav = lista;
+                      this.paises = paises;
                       this.obtenerImagenesListas(lista, paises);
                       this.cargando = false;
                     },

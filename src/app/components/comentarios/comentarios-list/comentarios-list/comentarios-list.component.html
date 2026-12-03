@@ -59,7 +59,7 @@
 <!-- Tarjeta de un comentario: la usan tanto "Tu comentario" como la lista de los demás -->
 <ng-template #tarjetaTpl let-comentarioActual>
     <div
-      class="relative break-words rounded-2xl border border-solid border-superficie-linea bg-white/95 p-4 text-sm leading-relaxed text-tinta-suave shadow-sm [overflow-wrap:anywhere]"
+      class="relative break-words rounded-2xl border border-solid border-superficie-linea bg-fondo/95 p-4 text-sm leading-relaxed text-tinta-suave shadow-sm [overflow-wrap:anywhere]"
     >
       <!-- Cabecera: nombre de usuario arriba a la izquierda, la fecha al lado y los tres puntos a la derecha -->
       <div class="flex items-center gap-2">
@@ -86,7 +86,7 @@
           <!-- Opciones del menú: "Reportar" (queda desactivada si ya lo reportó) o, en tu comentario, "Editar" y "Eliminar". -->
           <div
             role="menu"
-            class="absolute right-0 top-full z-10 mt-1 min-w-36 rounded-xl border border-solid border-superficie-linea bg-white py-1 shadow-md"
+            class="absolute right-0 top-full z-10 mt-1 min-w-36 rounded-xl border border-solid border-superficie-linea bg-fondo py-1 shadow-md"
             *ngIf="menuAbiertoId === comentarioActual.id"
           >
             @if (esComentarioPropio(comentarioActual)) {

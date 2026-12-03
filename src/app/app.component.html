@@ -2,7 +2,7 @@
   <video *ngIf="reproducirFondo" autoplay loop muted [muted]="true" playsinline preload="metadata" tabindex="-1" class="h-full w-full object-cover">
     <source src="assets/background-video.mp4" type="video/mp4" />
   </video>
-  <div class="absolute inset-0 bg-gradient-to-b from-tinta/35 via-marca-oscuro/25 to-tinta/40"></div>
+  <div class="absolute inset-0 bg-gradient-to-b from-tinta/35 via-marca-oscuro/25 to-tinta/40 dark:from-cielo-oscuro/70 dark:via-cielo-oscuro/60 dark:to-cielo-oscuro/80"></div>
 </div>
 <app-navbar></app-navbar>
 <app-feedback-toast></app-feedback-toast>

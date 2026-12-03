@@ -7,6 +7,7 @@ import { UsuariosService, RankingItem } from '../core/service/usuarios.service';
 import { JuegoService, OpcionJuego, PreguntaJuego, ResultadoRespuesta } from '../core/service/juego.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../core/i18n/idioma.pipes';
+import { JuegoFotosComponent } from './juego-fotos/juego-fotos.component';
 
 /** Una opción en pantalla: el país y si ya terminó su animación de entrada. */
 type OpcionEnPantalla = OpcionJuego & { visible: boolean };
@@ -20,7 +21,7 @@ type OpcionEnPantalla = OpcionJuego & { visible: boolean };
 @Component({
   selector: 'app-game',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, DatoPipe],
+  imports: [CommonModule, TranslatePipe, DatoPipe, JuegoFotosComponent],
   templateUrl: './game.component.html'
 })
 export class GameComponent implements OnInit, OnDestroy {
@@ -30,6 +31,8 @@ export class GameComponent implements OnInit, OnDestroy {
   private readonly feedback = inject(FeedbackService);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** Modo de juego: banderas (corrige el servidor y tiene ranking) o fotos (sin ranking). */
+  modo: 'banderas' | 'fotos' = 'banderas';
   topUsuarios: RankingItem[] = [];
   pregunta: PreguntaJuego | null = null;
   opciones: OpcionEnPantalla[] = [];

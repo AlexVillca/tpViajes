@@ -23,14 +23,14 @@
 
     <div class="space-y-6" *ngIf="ciudad$ | async as ciudad">
 
-      <section class="relative rounded-3xl border border-solid border-white/80 bg-white/90 p-4 shadow-[0_8px_30px_rgba(22,78,110,0.07)] sm:p-8" aria-labelledby="ciudad-title">
+      <section class="relative rounded-3xl border border-solid border-fondo/80 bg-fondo/90 p-4 shadow-[0_8px_30px_rgba(22,78,110,0.07)] sm:p-8" aria-labelledby="ciudad-title">
 
         <header class="relative mb-6 flex flex-col items-start justify-between gap-4 border-0 border-b border-solid border-superficie-borde pb-6 sm:flex-row sm:flex-wrap sm:items-center">
           <h1 id="ciudad-title" class="m-0 min-w-0 break-words text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{{ ciudad | dato:'nombre' }}</h1>
           <app-pop-up-guardar-favoritos></app-pop-up-guardar-favoritos>
         </header>
         <app-valoracion-ciudad class="mb-4 block" [ciudad]="ciudad.nombre" [paisId]="(pais$ | async)?.id ?? ''"></app-valoracion-ciudad>
-        <div class="relative space-y-4 rounded-2xl border border-solid border-superficie-linea bg-white/90 p-4 text-sm leading-relaxed text-tinta-suave sm:p-6 sm:text-base">
+        <div class="relative space-y-4 rounded-2xl border border-solid border-superficie-linea bg-fondo/90 p-4 text-sm leading-relaxed text-tinta-suave sm:p-6 sm:text-base">
           <app-clima-ciudad [ciudad]="ciudad.nombre" [codigoPais]="(pais$ | async)?.codigo ?? null"></app-clima-ciudad>
           <p class="m-0 break-words">{{ ciudad.infoWikipedia }}</p>
           <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.actividades' | translate }}</strong> {{ ciudad | dato:'actividades' }}</p>
@@ -40,12 +40,15 @@
 
       </section>
 
-      <section class="relative isolate overflow-hidden rounded-3xl border border-solid border-white/80 bg-white/85 p-4 shadow-sm sm:p-6" aria-labelledby="atracciones-title">
+      <!-- Fase 3: clima promedio de cada mes -->
+      <app-mejor-epoca class="block" [paisId]="(pais$ | async)?.id ?? ''" [ciudad]="ciudad.nombre"></app-mejor-epoca>
+
+      <section class="relative isolate overflow-hidden rounded-3xl border border-solid border-fondo/80 bg-fondo/85 p-4 shadow-sm sm:p-6" aria-labelledby="atracciones-title">
 
         <h2 id="atracciones-title" class="m-0 mb-5 text-xl font-bold tracking-tight sm:text-2xl">{{ 'ciudad.atracciones' | translate }}</h2>
         <app-mapa-atracciones *ngIf="ciudad.atracciones?.length" class="mb-5 block" [atracciones]="ciudad.atracciones || []" (seleccionar)="irATarjeta($event)"></app-mapa-atracciones>
         <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
-          <li class="min-w-0 scroll-mt-24 rounded-2xl border border-solid border-superficie-linea bg-white/95 p-4 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-acento/50 hover:shadow-md focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-marca-foco motion-reduce:transition-none sm:p-5" *ngFor="let atraccion of ciudad.atracciones; let i = index" [id]="'atraccion-' + i" tabindex="-1">
+          <li class="min-w-0 scroll-mt-24 rounded-2xl border border-solid border-superficie-linea bg-fondo/95 p-4 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-acento/50 hover:shadow-md focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-marca-foco motion-reduce:transition-none sm:p-5" *ngFor="let atraccion of ciudad.atracciones; let i = index" [id]="'atraccion-' + i" tabindex="-1">
             <div class="mb-3 flex items-start gap-2.5">
               <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-marca text-sm font-bold tabular-nums text-white" aria-hidden="true">{{ i + 1 }}</span>
               <h3 class="m-0 break-words text-lg font-bold leading-snug text-tinta">{{ atraccion | dato:'nombre' }}</h3>

@@ -11,6 +11,7 @@ import { PopUpGuardarFavoritosComponent } from '../../favoritos/pop-up-guardar-f
 import { ClimaCiudadComponent } from '../clima-ciudad/clima-ciudad.component';
 import { ValoracionCiudadComponent } from '../valoracion-ciudad/valoracion-ciudad.component';
 import { MapaAtraccionesComponent } from '../mapa-atracciones/mapa-atracciones.component';
+import { MejorEpocaComponent } from '../mejor-epoca/mejor-epoca.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { imagenPorDefecto } from '../../../core/utils/imagen.util';
@@ -21,7 +22,7 @@ import { imagenPorDefecto } from '../../../core/utils/imagen.util';
   imports: [ComentariosListComponent
     ,CommonModule
     ,PopUpGuardarFavoritosComponent
-    ,ClimaCiudadComponent, ValoracionCiudadComponent, MapaAtraccionesComponent, RouterLink, TranslatePipe, DatoPipe],
+    ,ClimaCiudadComponent, ValoracionCiudadComponent, MapaAtraccionesComponent, MejorEpocaComponent, RouterLink, TranslatePipe, DatoPipe],
   templateUrl: './ciudad-detail.component.html'
 })
 export class CiudadDetailComponent implements OnInit{

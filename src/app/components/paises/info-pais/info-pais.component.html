@@ -1,4 +1,4 @@
-<section class="mt-6 rounded-2xl border border-solid border-superficie-linea bg-white/90 p-4 shadow-sm sm:p-6" aria-labelledby="datos-pais-title">
+<section class="mt-6 rounded-2xl border border-solid border-superficie-linea bg-fondo/90 p-4 shadow-sm sm:p-6" aria-labelledby="datos-pais-title">
   <h2 id="datos-pais-title" class="m-0 mb-5 flex flex-wrap items-center gap-2 text-lg font-bold text-tinta sm:text-xl">{{ 'infoPais.titulo' | translate }} <small class="text-xs font-normal text-tinta-suave">{{ 'infoPais.fuente' | translate }}</small></h2>
 
   <p class="m-0 text-sm text-tinta-suave motion-safe:animate-pulse" *ngIf="cargando" role="status" aria-live="polite">{{ 'infoPais.cargando' | translate }}</p>
@@ -48,6 +48,40 @@
       <span class="flex flex-wrap gap-2">
         <span class="rounded-full border border-solid border-superficie-resalte bg-superficie-clara px-3 py-1 text-sm font-semibold text-marca-texto" *ngFor="let pais of limitrofes(info)">{{ pais }}</span>
       </span>
+    </div>
+
+    <!-- Datos prácticos para el viaje (Fase 3) -->
+    <div class="col-span-full border-0 border-t border-solid border-superficie-linea pt-4" *ngIf="info.practicos as p">
+      <h3 class="m-0 mb-3 text-base font-bold text-tinta">{{ 'infoPais.practicos.titulo' | translate }}</h3>
+      <dl class="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.manejo">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.manejo' | translate }}</dt>
+          <dd class="m-0 text-base font-medium text-tinta">{{ (p.manejo === 'left' ? 'infoPais.practicos.izquierda' : 'infoPais.practicos.derecha') | translate }}</dd>
+        </div>
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.prefijos.length">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.prefijo' | translate }}</dt>
+          <dd class="m-0 text-base font-medium tabular-nums text-tinta">+{{ p.prefijos.join(', +') }}</dd>
+        </div>
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.dominios.length">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.dominio' | translate }}</dt>
+          <dd class="m-0 break-words text-base font-medium text-tinta">{{ p.dominios.join(', ') }}</dd>
+        </div>
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.medidas">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.medidas' | translate }}</dt>
+          <dd class="m-0 text-base font-medium text-tinta">{{ (p.medidas === 'imperial' ? 'infoPais.practicos.imperial' : 'infoPais.practicos.metrico') | translate }}</dd>
+        </div>
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.inicioSemana">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.semana' | translate }}</dt>
+          <dd class="m-0 text-base font-medium text-tinta">{{ diaDeInicio(p.inicioSemana) }}</dd>
+        </div>
+        <div class="flex min-w-0 flex-col gap-1" *ngIf="p.schengen || p.zonaEuro || p.unionEuropea">
+          <dt class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'infoPais.practicos.europa' | translate }}</dt>
+          <dd class="m-0 text-base font-medium text-tinta">
+            {{ 'infoPais.practicos.schengen' | translate }}: {{ (p.schengen ? 'comun.si' : 'comun.no') | translate }}
+            · {{ 'infoPais.practicos.zonaEuro' | translate }}: {{ (p.zonaEuro ? 'comun.si' : 'comun.no') | translate }}
+          </dd>
+        </div>
+      </dl>
     </div>
 
     <div class="col-span-full border-0 border-t border-solid border-superficie-linea pt-4" *ngIf="info.banderaUrl">

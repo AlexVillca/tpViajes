@@ -230,7 +230,8 @@ if (!config.database || !estructura) {
       const ana = (await registrar('anabel')).cuerpo;
       const beto = (await registrar('beto')).cuerpo;
       const c1 = (await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Primero', ciudad: 'Córdoba', paisId: 'ar' } })).cuerpo;
-      const c2 = (await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Segundo', ciudad: 'Córdoba', paisId: 'ar' } })).cuerpo;
+      // En otra ciudad: cada cuenta puede dejar un solo comentario por ciudad.
+      const c2 = (await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Segundo', ciudad: 'Rosario', paisId: 'ar' } })).cuerpo;
       await pedir('POST', `/comentarios/${c1.id}/reportes`, { token: tokenDe(beto) });
       await pedir('POST', `/comentarios/${c2.id}/reportes`, { token: tokenDe(beto) });
       await pedir('POST', `/comentarios/${c2.id}/reportes`, { token: tokenDe(admin) });
@@ -288,16 +289,18 @@ if (!config.database || !estructura) {
     test('las búsquedas del panel usan el LIKE real: sin mayúsculas ni acentos, y con % como texto', async () => {
       const ana = (await registrar('anabel')).cuerpo;
       const token = tokenDe(admin);
-      for (const mensaje of ['Pasta riquísima', 'Descuento del 50% en museos', 'Sin descuento']) {
-        await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje, ciudad: 'Córdoba', paisId: 'ar' } });
+      // Cada uno en una ciudad distinta: cada cuenta puede dejar un solo comentario por ciudad.
+      const publicados = [['Pasta riquísima', 'Córdoba', 'ar'], ['Descuento del 50% en museos', 'Rosario', 'ar'], ['Sin descuento', 'Córdoba', 'es']];
+      for (const [mensaje, ciudad, paisId] of publicados) {
+        assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje, ciudad, paisId } })).status, 201);
       }
       const buscar = async (q) => (await pedir('GET', `/admin/comentarios?q=${encodeURIComponent(q)}`, { token })).cuerpo.map(c => c.mensaje);
       assert.deepEqual(await buscar('RIQUISIMA'), ['Pasta riquísima']);
       assert.deepEqual(await buscar('50%'), ['Descuento del 50% en museos']);
       assert.deepEqual(await buscar('%'), ['Descuento del 50% en museos'], 'un % solo encuentra los que tienen un %');
       assert.deepEqual(await buscar('_'), []);
-      assert.equal((await buscar('cordoba')).length, 3, 'por la ciudad');
-      assert.equal((await buscar('argent')).length, 3, 'por el país');
+      assert.deepEqual((await buscar('cordoba')).sort(), ['Pasta riquísima', 'Sin descuento'], 'por la ciudad');
+      assert.deepEqual((await buscar('argent')).sort(), ['Descuento del 50% en museos', 'Pasta riquísima'], 'por el país');
       // Los tres se publicaron en el mismo segundo (la tabla de comentarios guarda segundos enteros), así que
       // el orden entre ellos lo decide el id. Lo que importa es que las páginas no repitan ni salteen ninguno.
       const primera = (await pedir('GET', '/admin/comentarios?limite=2&desde=0', { token })).cuerpo;
@@ -396,6 +399,36 @@ if (!config.database || !estructura) {
     });
   });
 
+  describe('moderación de comentarios con el SQL real', () => {
+    test('un comentario por ciudad: el segundo en la misma ciudad da 409; en otra ciudad se puede y el propio se edita', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const publicar = (ciudad, paisId, mensaje = 'Hermosa ciudad para recorrer') =>
+        pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje, ciudad, paisId } });
+      const primero = await publicar('Córdoba', 'ar');
+      assert.equal(primero.status, 201);
+      const repetido = await publicar('Córdoba', 'ar', 'Otro comentario más');
+      assert.equal(repetido.status, 409);
+      assert.equal(repetido.cuerpo.code, 'COMMENT_ONE_PER_CITY');
+      assert.equal((await publicar('Córdoba', 'es')).status, 201, 'la Córdoba de España es otra ciudad');
+      const editado = await pedir('PATCH', `/comentarios/${primero.cuerpo.id}`, { token: tokenDe(ana), cuerpo: { mensaje: 'Hermosa ciudad, volvería' } });
+      assert.equal(editado.status, 200, 'editar no cuenta como un comentario nuevo');
+      assert.equal(Number((await consultar("SELECT COUNT(*) AS n FROM comentarios WHERE pais_id = 'ar'"))[0].n), 1);
+    });
+
+    test('las malas palabras se guardan censuradas, los links se rechazan y la respuesta trae la fecha', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const censurado = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Qué tráfico de mierda, igual la recomiendo', ciudad: 'Córdoba', paisId: 'ar' } });
+      assert.equal(censurado.status, 201);
+      assert.equal(censurado.cuerpo.mensaje, 'Qué tráfico de ****, igual la recomiendo');
+      assert.ok(censurado.cuerpo.fecha, 'trae la fecha de publicación');
+      assert.deepEqual((await consultar('SELECT mensaje FROM comentarios')).map(f => f.mensaje), ['Qué tráfico de ****, igual la recomiendo'], 'en la base queda censurado');
+      const link = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Miren las fotos en www.ejemplo.com', ciudad: 'Rosario', paisId: 'ar' } });
+      assert.equal(link.status, 400);
+      assert.equal(link.cuerpo.code, 'COMMENT_URL');
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM comentarios'))[0].n), 1, 'el comentario con link no se guardó');
+    });
+  });
+
   describe('inyección SQL contra MySQL real', () => {
     test('los textos con SQL se guardan y se buscan como texto, sin efectos en la base', async () => {
       await registrar('anabel');
@@ -414,10 +447,10 @@ if (!config.database || !estructura) {
       assert.ok(respuestas.every(r => r.status === 200));
     });
 
-    test('40 comentarios publicados a la vez quedan todos guardados', async () => {
+    test('40 comentarios publicados a la vez, cada uno en una ciudad distinta, quedan todos guardados', async () => {
       const ana = (await registrar('anabel')).cuerpo;
       const respuestas = await Promise.all(Array.from({ length: 40 }, (_, i) =>
-        pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: `Comentario número ${i}`, ciudad: 'Córdoba', paisId: 'ar' } })));
+        pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: `Comentario número ${i}`, ciudad: `Ciudad de prueba ${i}`, paisId: 'ar' } })));
       assert.ok(respuestas.every(r => r.status === 201));
       assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM comentarios'))[0].n), 40);
     });
