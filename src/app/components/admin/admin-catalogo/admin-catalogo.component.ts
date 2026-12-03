@@ -1,3 +1,4 @@
+import { normalizarTexto } from '../../../core/utils/texto.util';
 import { Component, EventEmitter, inject, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -284,6 +285,7 @@ export class AdminCatalogoComponent implements OnInit {
   guardar(): void {
     const borrador = this.borrador;
     if (!borrador?.id || !this.hayCambios || this.guardando) return;
+    this.recortarNombres(borrador);
     // Antes de mandar nada se revisan los datos obligatorios: si falta alguno no se guarda y se marcan en rojo.
     this.intentoGuardar = true;
     const primero = this.primerProblema();
@@ -299,6 +301,15 @@ export class AdminCatalogoComponent implements OnInit {
         campo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         campo?.focus({ preventScroll: true });
       });
+      return;
+    }
+    // Tampoco se guarda una ciudad o atracción repetida (se comparan sin tildes ni mayúsculas): "Córdoba" y "Cordoba" son la misma.
+    const repetido = this.primerRepetido();
+    if (repetido) {
+      this.feedback.error(repetido.atraccion === null ? 'admin.catalogo.ciudadRepetida' : 'admin.catalogo.atraccionRepetida');
+      this.ciudadIndice = repetido.ciudad;
+      this.pestana = repetido.atraccion === null ? 'ciudad' : 'atracciones';
+      this.atraccionAbierta = repetido.atraccion;
       return;
     }
     const cambios: CambiosPais = { ciudades: borrador.ciudades ?? [] };
@@ -452,6 +463,32 @@ export class AdminCatalogoComponent implements OnInit {
     if (!this.intentoGuardar || !this.esNueva(ciudad)) return false;
     if (campo === 'nombre') return (ciudad.nombre ?? '').trim() === '';
     return !esCoordenadaValida(ciudad.latitud, ciudad.longitud);
+  }
+
+  /** Saca los espacios de los costados de los nombres de las ciudades nuevas y de las atracciones nuevas o modificadas. */
+  private recortarNombres(pais: Pais): void {
+    for (const c of pais.ciudades ?? []) {
+      if (this.esNueva(c) && typeof c.nombre === 'string') c.nombre = c.nombre.trim();
+      for (const a of c.atracciones ?? []) if (this.hayQueRevisar(c, a) && typeof a.nombre === 'string') a.nombre = a.nombre.trim();
+    }
+  }
+
+  /**
+   * Busca un nombre repetido que esté por guardarse: una ciudad NUEVA igual a otra del país, o una atracción
+   * nueva o modificada igual a otra de su ciudad. Devuelve dónde está (ciudad y, si es una atracción, su posición).
+   * Los repetidos que ya estaban guardados no bloquean nada.
+   */
+  private primerRepetido(): { ciudad: number; atraccion: number | null } | null {
+    const ciudades = this.borrador?.ciudades ?? [];
+    const clave = (n: unknown): string => normalizarTexto(typeof n === 'string' ? n : '');
+    for (let ci = 0; ci < ciudades.length; ci++) {
+      const c = ciudades[ci];
+      if (this.esNueva(c) && ciudades.some((otra, oi) => oi !== ci && clave(otra.nombre) === clave(c.nombre))) return { ciudad: ci, atraccion: null };
+      const atracciones = c.atracciones ?? [];
+      const ai = atracciones.findIndex((a, i) => this.hayQueRevisar(c, a) && atracciones.some((otra, oi) => oi !== i && clave(otra.nombre) === clave(a.nombre)));
+      if (ai >= 0) return { ciudad: ci, atraccion: ai };
+    }
+    return null;
   }
 
   /** Primer lugar con datos sin completar (para llevar al administrador hasta ahí), o null si está todo bien. */

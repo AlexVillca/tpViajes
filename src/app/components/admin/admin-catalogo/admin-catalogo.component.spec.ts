@@ -202,6 +202,35 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     expect(componente.faltaCiudad(componente.ciudad!, 'latitud')).toBeTrue();
   });
 
+  it('no guarda una ciudad nueva con el mismo nombre que otra (sin tildes ni mayúsculas) y recorta los espacios', () => {
+    const { componente, admin } = crear();
+    const feedback = TestBed.inject(FeedbackService) as jasmine.SpyObj<FeedbackService>;
+    const existente = componente.borrador!.ciudades![0].nombre as string;
+    componente.agregarCiudad();
+    componente.ciudad!.nombre = `  ${existente.toUpperCase()}  `;
+    componente.ciudad!.latitud = 41.9; componente.ciudad!.longitud = 12.5;
+    componente.guardar();
+    expect(admin.actualizarPais).not.toHaveBeenCalled();
+    expect(feedback.error).toHaveBeenCalledWith('admin.catalogo.ciudadRepetida');
+    componente.ciudad!.nombre = '  Florencia  ';
+    componente.guardar();
+    expect(admin.actualizarPais).toHaveBeenCalled();
+    expect(admin.actualizarPais.calls.mostRecent().args[1].ciudades!.some((c: { nombre?: string }) => c.nombre === 'Florencia')).toBeTrue();
+  });
+
+  it('no guarda una atracción nueva con el nombre de otra de la misma ciudad', () => {
+    const { componente, admin } = crear();
+    const feedback = TestBed.inject(FeedbackService) as jasmine.SpyObj<FeedbackService>;
+    const { c, a } = atraccionNueva(componente);
+    const otra = c.atracciones![0].nombre as string;
+    Object.assign(a, { nombre: ` ${otra.toLowerCase()} `, tipo: 'Ruinas', descripcion: 'Antiguo.', imagen: 'https://x.com/f.jpg' });
+    componente.setCoordenada(a, 'latitud', '41.8925');
+    componente.setCoordenada(a, 'longitud', '12.4853');
+    componente.guardar();
+    expect(admin.actualizarPais).not.toHaveBeenCalled();
+    expect(feedback.error).toHaveBeenCalledWith('admin.catalogo.atraccionRepetida');
+  });
+
   it('la vista previa de una atracción se abre con sus datos y lo que le falta, y "Guardar" valida igual que siempre', () => {
     const { fixture, componente, admin } = crear();
     const { c, a } = atraccionNueva(componente);
