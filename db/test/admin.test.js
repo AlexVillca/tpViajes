@@ -110,12 +110,45 @@ describe('catálogo (GET y PATCH /admin/paises)', () => {
   });
 
   test('agregar una ciudad la guarda y la anota en el registro como "agregar_ciudad"', async () => {
-    const florencia = { nombre: 'Florencia', actividades: 'Museos.', consejos: '', comentarios: '', atracciones: [], en: { nombre: 'Florence' } };
+    const florencia = { nombre: 'Florencia', latitud: 43.7696, longitud: 11.2558, actividades: 'Museos.', consejos: '', comentarios: '', atracciones: [], en: { nombre: 'Florence' } };
     const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [roma, florencia] } });
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.ciudades.map(c => c.nombre), ['Roma', 'Florencia']);
+    assert.equal(r.cuerpo.ciudades[1].latitud, 43.7696, 'el centro de la ciudad se guarda');
     const acciones = base.tablas.admin_registro.map(a => [a.accion, a.objetivo]);
     assert.deepEqual(acciones, [['editar_pais', 'Italia'], ['agregar_ciudad', 'Florencia (Italia)']]);
+  });
+
+  test('una ciudad nueva tiene que traer sus coordenadas válidas (no vacías, no fuera de rango, no 0 y 0)', async () => {
+    const florencia = { nombre: 'Florencia', actividades: 'Museos.', consejos: '', comentarios: '', atracciones: [] };
+    const mensaje = 'Las coordenadas de la ciudad "Florencia" no son válidas: completá la latitud (-90 a 90) y la longitud (-180 a 180).';
+    for (const coordenadas of [{}, { latitud: 43.7 }, { latitud: 0, longitud: 0 }, { latitud: 143.7, longitud: 11.2 }, { latitud: '43.7', longitud: '11.2' }]) {
+      const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [roma, { ...florencia, ...coordenadas }] } });
+      assert.equal(r.status, 400, JSON.stringify(coordenadas));
+      assert.equal(r.cuerpo.error, mensaje);
+    }
+  });
+
+  test('una atracción nueva tiene que venir completa; una que ya existía puede seguir incompleta', async () => {
+    const completa = { nombre: 'Foro Romano', tipo: 'Ruinas', descripcion: 'El centro de la Roma antigua.', imagen: 'https://ejemplo.com/foro.jpg', ubicacion: { direccion: '', latitud: 41.8925, longitud: 12.4853 } };
+    const casos = [
+      [{ descripcion: '  ' }, 'La atracción "Foro Romano" necesita una descripción.'],
+      [{ tipo: undefined }, 'La atracción "Foro Romano" necesita un tipo.'],
+      [{ imagen: '' }, 'La atracción "Foro Romano" necesita una imagen (link http o https).'],
+      [{ ubicacion: { direccion: 'Via', latitud: null, longitud: null } }, 'La atracción "Foro Romano" necesita su latitud y su longitud.'],
+      [{ ubicacion: { direccion: 'Via', latitud: 0, longitud: 0 } }, 'La atracción "Foro Romano" necesita su latitud y su longitud.']
+    ];
+    for (const [cambio, error] of casos) {
+      const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [{ ...roma, atracciones: [...roma.atracciones, { ...completa, ...cambio }] }] } });
+      assert.equal(r.status, 400, error);
+      assert.equal(r.cuerpo.error, error);
+    }
+    const ok = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [{ ...roma, atracciones: [...roma.atracciones, completa] }] } });
+    assert.equal(ok.status, 200);
+    // El Coliseo ya estaba guardado: cambiarle un texto no obliga a completar lo que le faltaba.
+    base.tablas.paises.find(p => p.id === 'it').ciudades = JSON.stringify([{ ...roma, atracciones: [{ nombre: 'Coliseo' }] }]);
+    const viejo = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [{ ...roma, atracciones: [{ nombre: 'Coliseo', horario: '9 a 19' }] }] } });
+    assert.equal(viejo.status, 200);
   });
 
   test('rechaza datos inválidos con un mensaje que dice cuál es', async () => {

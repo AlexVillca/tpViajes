@@ -35,6 +35,11 @@
     @apply min-h-12 w-full min-w-0 rounded-xl border border-solid border-superficie-borde bg-white px-4 py-3 text-base text-tinta transition-colors placeholder:text-tinta-placeholder hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none [&.ng-invalid.ng-touched]:border-peligro;
   }
 
+  /* Campo obligatorio sin completar (panel de administración): borde rojo. */
+  .campo.campo-faltante {
+    @apply border-peligro hover:border-peligro;
+  }
+
   .etiqueta {
     @apply block text-sm font-semibold text-tinta-media;
   }

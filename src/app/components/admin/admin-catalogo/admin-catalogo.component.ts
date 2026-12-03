@@ -6,7 +6,9 @@ import { Atraccion, Ciudad, Pais } from '../../../models/interface/pais.interfac
 import { PaisesService } from '../../../core/service/paises.service';
 import { AdminService, CambiosPais } from '../../../core/service/admin.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
+import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-confirmar.component';
+import { distanciaKm, esCoordenadaValida, mediana, Punto } from '../../../core/utils/geo';
 
 type EstadoImagen = 'ok' | 'rota' | 'sin';
 interface ImagenRota { pais: Pais; ciudad: string; atraccion: string; }
@@ -23,6 +25,10 @@ type CampoCiudad = typeof CAMPOS_CIUDAD[number];
 /** Textos de cada atracción que se editan en los dos idiomas (la dirección va aparte, porque está dentro de "ubicacion"). */
 const CAMPOS_ATRACCION = ['nombre', 'tipo', 'descripcion', 'horario'] as const;
 type CampoAtraccion = typeof CAMPOS_ATRACCION[number];
+/** Datos obligatorios de cada atracción nueva o modificada (la dirección y el horario son opcionales). */
+type CampoObligatorio = 'nombre' | 'tipo' | 'descripcion' | 'imagen' | 'latitud' | 'longitud';
+/** Cuántos km puede quedar una atracción lejos del centro de su ciudad antes de mostrar el aviso. */
+const DISTANCIA_MAXIMA_KM = 50;
 /** Máximo de caracteres de cada texto, igual que valida el backend. */
 const LARGOS: Record<string, number> = { nombre: 160, tipo: 300, horario: 300, direccion: 300 };
 
@@ -55,6 +61,7 @@ export class AdminCatalogoComponent implements OnInit {
   private readonly paisesService = inject(PaisesService);
   private readonly admin = inject(AdminService);
   private readonly feedback = inject(FeedbackService);
+  private readonly idioma = inject(IdiomaService);
   @Output() cambio = new EventEmitter<void>();
 
   readonly camposPais = CAMPOS_PAIS;
@@ -76,6 +83,8 @@ export class AdminCatalogoComponent implements OnInit {
   /** País al que se quiere pasar cuando hay cambios sin guardar (pide confirmación). */
   paisPendiente: Pais | null = null;
   atraccionABorrar: number | null = null;
+  /** Pasa a true cuando se intenta guardar con datos obligatorios sin completar: recién ahí se marcan en rojo. */
+  intentoGuardar = false;
 
   estadoImagenes: Record<string, EstadoImagen> = {};
   revisando = false;
@@ -94,9 +103,22 @@ export class AdminCatalogoComponent implements OnInit {
     });
   }
 
+  /** Nombre del país en el idioma actual (si no tiene traducción, queda el español). */
+  nombrePais(pais: Pais): string {
+    return this.idioma.dato(pais, 'nombre');
+  }
+
+  /**
+   * Lista de la izquierda: los países ordenados por su nombre en el idioma actual y filtrados por lo que se
+   * escribe en el buscador (que encuentra el país tanto por el nombre en español como por el de inglés).
+   * Como se recalcula en cada chequeo, al cambiar de idioma la lista se actualiza sola.
+   */
   get paisesFiltrados(): Pais[] {
     const b = this.busqueda.trim().toLowerCase();
-    return b ? this.paises.filter(p => p.nombre.toLowerCase().includes(b)) : this.paises;
+    const lista = b
+      ? this.paises.filter(p => [p.nombre, p.en?.nombre].some(n => n?.toLowerCase().includes(b)))
+      : this.paises;
+    return [...lista].sort((x, y) => this.nombrePais(x).localeCompare(this.nombrePais(y), this.idioma.actual));
   }
 
   get ciudad(): Ciudad | null {
@@ -153,7 +175,8 @@ export class AdminCatalogoComponent implements OnInit {
 
   /** La dirección vive dentro de "ubicacion", junto con las coordenadas. */
   setDireccion(a: Atraccion, valor: string): void {
-    a.ubicacion = { direccion: valor, latitud: a.ubicacion?.latitud ?? 0, longitud: a.ubicacion?.longitud ?? 0 };
+    // Si todavía no hay coordenadas quedan en null (antes se guardaba 0 y el pin terminaba en el océano).
+    a.ubicacion = { direccion: valor, latitud: a.ubicacion?.latitud ?? null, longitud: a.ubicacion?.longitud ?? null };
   }
 
   direccionEn(a: Atraccion): string {
@@ -184,7 +207,7 @@ export class AdminCatalogoComponent implements OnInit {
   /** Agrega una ciudad vacía al borrador, la deja elegida y lleva el foco a su nombre. */
   agregarCiudad(): void {
     if (!this.borrador) return;
-    const ciudad: Ciudad = { nombre: '', infoWikipedia: '', actividades: '', consejos: '', comentarios: '', atracciones: [], en: {} };
+    const ciudad: Ciudad = { nombre: '', latitud: null, longitud: null, infoWikipedia: '', actividades: '', consejos: '', comentarios: '', atracciones: [], en: {} };
     this.ciudadesNuevas.add(ciudad);
     this.borrador.ciudades = [...(this.borrador.ciudades ?? []), ciudad];
     this.ciudadIndice = this.borrador.ciudades.length - 1;
@@ -201,6 +224,7 @@ export class AdminCatalogoComponent implements OnInit {
 
   abrir(pais: Pais): void {
     this.paisPendiente = null;
+    this.intentoGuardar = false;
     this.original = pais;
     this.borrador = structuredClone(pais);
     this.ciudadIndice = 0;
@@ -208,6 +232,7 @@ export class AdminCatalogoComponent implements OnInit {
 
   descartar(): void {
     if (!this.original) return;
+    this.intentoGuardar = false;
     this.borrador = structuredClone(this.original);
     // Si se descartó una ciudad recién agregada, se vuelve a una que exista.
     this.ciudadIndice = Math.min(this.ciudadIndice, Math.max(0, (this.borrador.ciudades?.length ?? 1) - 1));
@@ -230,6 +255,20 @@ export class AdminCatalogoComponent implements OnInit {
   guardar(): void {
     const borrador = this.borrador;
     if (!borrador?.id || !this.hayCambios || this.guardando) return;
+    // Antes de mandar nada se revisan los datos obligatorios: si falta alguno no se guarda y se marcan en rojo.
+    this.intentoGuardar = true;
+    const primero = this.primerProblema();
+    if (primero) {
+      this.feedback.error('admin.catalogo.faltanDatos');
+      this.ciudadIndice = primero.ciudad;
+      // Espera a que Angular dibuje la ciudad y lleva el foco al primer campo marcado.
+      setTimeout(() => {
+        const campo = document.querySelector<HTMLElement>('#editor-pais .campo-faltante');
+        campo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        campo?.focus({ preventScroll: true });
+      });
+      return;
+    }
     const cambios: CambiosPais = { ciudades: borrador.ciudades ?? [] };
     // El nombre en español no se manda: no se edita desde el panel.
     for (const campo of CAMPOS_PAIS.filter(c => c !== 'nombre')) (cambios as Record<string, unknown>)[campo] = borrador[campo] ?? '';
@@ -239,6 +278,7 @@ export class AdminCatalogoComponent implements OnInit {
     this.admin.actualizarPais(borrador.id, cambios).subscribe({
       next: guardado => {
         this.guardando = false;
+        this.intentoGuardar = false;
         const indice = this.paises.findIndex(p => p.id === guardado.id);
         // Lo que devuelve el backend ya viene limpio (por ejemplo, sin textos de relleno en las imágenes).
         const actualizado = { ...borrador, ...guardado, ciudades: guardado.ciudades };
@@ -255,7 +295,9 @@ export class AdminCatalogoComponent implements OnInit {
   agregarAtraccion(): void {
     const ciudad = this.ciudad;
     if (!ciudad) return;
-    ciudad.atracciones = [...(ciudad.atracciones ?? []), { nombre: '', descripcion: '', imagen: '' } as Atraccion];
+    ciudad.atracciones = [...(ciudad.atracciones ?? []), {
+      nombre: '', tipo: '', descripcion: '', imagen: '', ubicacion: { direccion: '', latitud: null, longitud: null }
+    } as Atraccion];
     setTimeout(() => document.getElementById(`atraccion-nombre-${(ciudad.atracciones?.length ?? 1) - 1}`)?.focus());
   }
 
@@ -273,10 +315,108 @@ export class AdminCatalogoComponent implements OnInit {
    * aparece en el mapa. Antes se guardaba 0, y el pin terminaba en el océano, frente a África.
    */
   setCoordenada(a: Atraccion, campo: 'latitud' | 'longitud', valor: string | number | null): void {
+    a.ubicacion = { direccion: a.ubicacion?.direccion ?? '', latitud: a.ubicacion?.latitud ?? null, longitud: a.ubicacion?.longitud ?? null };
+    a.ubicacion[campo] = this.aNumero(valor);
+  }
+
+  /** Igual que setCoordenada, pero para el centro de la ciudad. */
+  setCoordenadaCiudad(ciudad: Ciudad, campo: 'latitud' | 'longitud', valor: string | number | null): void {
+    ciudad[campo] = this.aNumero(valor);
+  }
+
+  /** Convierte lo escrito en un número (acepta coma decimal); si está vacío o no es un número, devuelve null. */
+  private aNumero(valor: string | number | null): number | null {
     const texto = String(valor ?? '').trim().replace(',', '.');
     const numero = texto === '' ? NaN : Number(texto);
-    a.ubicacion = { direccion: a.ubicacion?.direccion ?? '', latitud: a.ubicacion?.latitud ?? null, longitud: a.ubicacion?.longitud ?? null };
-    a.ubicacion[campo] = Number.isFinite(numero) ? numero : null;
+    return Number.isFinite(numero) ? numero : null;
+  }
+
+  // ---------- Datos obligatorios ----------
+
+  /** Cuáles datos son obligatorios en los textos de las atracciones (los de CAMPOS_ATRACCION). */
+  esObligatorio(campo: string): boolean {
+    return campo === 'nombre' || campo === 'tipo' || campo === 'descripcion';
+  }
+
+  /**
+   * Dice si una atracción hay que revisarla: es nueva o el administrador la modificó en este borrador.
+   * Cómo: se la compara con la que había guardada; si es idéntica, no se toca (así las atracciones viejas
+   * que quedaron incompletas no impiden guardar el resto).
+   */
+  private hayQueRevisar(ciudad: Ciudad, a: Atraccion): boolean {
+    const guardada = this.original?.ciudades?.find(c => c.nombre === ciudad.nombre);
+    if (!guardada || this.esNueva(ciudad)) return true;
+    const texto = JSON.stringify(a);
+    return !(guardada.atracciones ?? []).some(g => JSON.stringify(g) === texto);
+  }
+
+  /** Dice si un dato obligatorio de la atracción está completo y bien escrito. */
+  private cumple(a: Atraccion, campo: CampoObligatorio): boolean {
+    switch (campo) {
+      case 'imagen': {
+        const url = (a.imagen ?? '').trim();
+        return /^https?:\/\//i.test(url) || url.startsWith('assets/');
+      }
+      case 'latitud':
+      case 'longitud':
+        return esCoordenadaValida(a.ubicacion?.latitud, a.ubicacion?.longitud);
+      default:
+        return (a[campo] ?? '').trim() !== '';
+    }
+  }
+
+  /** Para el formulario: true si ese dato es obligatorio, ya se intentó guardar y todavía no está completo. */
+  falta(ciudad: Ciudad, a: Atraccion, campo: CampoObligatorio): boolean {
+    return this.intentoGuardar && this.hayQueRevisar(ciudad, a) && !this.cumple(a, campo);
+  }
+
+  /** Igual que falta(), pero para el nombre y el centro de una ciudad nueva (en las ya guardadas no son obligatorios). */
+  faltaCiudad(ciudad: Ciudad, campo: 'nombre' | 'latitud' | 'longitud'): boolean {
+    if (!this.intentoGuardar || !this.esNueva(ciudad)) return false;
+    if (campo === 'nombre') return (ciudad.nombre ?? '').trim() === '';
+    return !esCoordenadaValida(ciudad.latitud, ciudad.longitud);
+  }
+
+  /** Primer lugar con datos sin completar (para llevar al administrador hasta ahí), o null si está todo bien. */
+  private primerProblema(): { ciudad: number; atraccion: number | null } | null {
+    const ciudades = this.borrador?.ciudades ?? [];
+    const campos: CampoObligatorio[] = ['nombre', 'tipo', 'descripcion', 'imagen', 'latitud', 'longitud'];
+    for (let ci = 0; ci < ciudades.length; ci++) {
+      const c = ciudades[ci];
+      if (this.faltaCiudad(c, 'nombre') || this.faltaCiudad(c, 'latitud')) return { ciudad: ci, atraccion: null };
+      const ai = (c.atracciones ?? []).findIndex(a => this.hayQueRevisar(c, a) && campos.some(campo => !this.cumple(a, campo)));
+      if (ai >= 0) return { ciudad: ci, atraccion: ai };
+    }
+    return null;
+  }
+
+  // ---------- Aviso de coordenadas lejos de la ciudad ----------
+
+  /** Coordenadas de una atracción como punto del mapa, o null si no tiene (o no son válidas). */
+  private punto(a: Atraccion): Punto | null {
+    const u = a.ubicacion;
+    return esCoordenadaValida(u?.latitud, u?.longitud) ? [u!.latitud as number, u!.longitud as number] : null;
+  }
+
+  /**
+   * Centro de referencia de la ciudad. Si la ciudad tiene sus coordenadas, esas; si no (las ciudades
+   * viejas no las tienen), el punto medio de las demás atracciones. Con menos de 2 de ellas no hay
+   * referencia confiable y no se avisa nada.
+   */
+  private centroDe(ciudad: Ciudad, excluir: Atraccion): Punto | null {
+    if (esCoordenadaValida(ciudad.latitud, ciudad.longitud)) return [ciudad.latitud as number, ciudad.longitud as number];
+    const otros = (ciudad.atracciones ?? []).filter(x => x !== excluir).map(x => this.punto(x)).filter((p): p is Punto => p !== null);
+    if (otros.length < 2) return null;
+    return [mediana(otros.map(p => p[0])), mediana(otros.map(p => p[1]))];
+  }
+
+  /** Si la atracción queda a más de DISTANCIA_MAXIMA_KM del centro de su ciudad, devuelve los km (redondeados). */
+  kmLejosDeCiudad(ciudad: Ciudad, a: Atraccion): number | null {
+    const p = this.punto(a);
+    const centro = p ? this.centroDe(ciudad, a) : null;
+    if (!p || !centro) return null;
+    const km = distanciaKm(p, centro);
+    return km > DISTANCIA_MAXIMA_KM ? Math.round(km) : null;
   }
 
   /**
@@ -316,7 +456,7 @@ export class AdminCatalogoComponent implements OnInit {
       }
     };
     await Promise.all(Array.from({ length: 6 }, trabajador));
-    this.imagenesRotas = rotas.sort((x, y) => x.pais.nombre.localeCompare(y.pais.nombre, 'es'));
+    this.imagenesRotas = rotas.sort((x, y) => this.nombrePais(x.pais).localeCompare(this.nombrePais(y.pais), this.idioma.actual));
     this.revisando = false;
     this.feedback.success('admin.catalogo.revisionLista');
   }

@@ -1006,9 +1006,21 @@ function enValido(en, campos, maximo) {
     (['visa', 'ubicacion'].includes(clave) ? valor === null || objetoSimple(valor) : textoOpcional(valor, maximo)));
 }
 
+// Una coordenada usable: latitud entre -90 y 90, longitud entre -180 y 180 y no justo (0, 0),
+// que es lo que quedaba guardado cuando el campo se dejaba vacío.
+const coordenadasUsables = (latitud, longitud) =>
+  typeof latitud === 'number' && typeof longitud === 'number' && Number.isFinite(latitud) && Number.isFinite(longitud) &&
+  Math.abs(latitud) <= 90 && Math.abs(longitud) <= 180 && !(latitud === 0 && longitud === 0);
+const textoCompleto = (valor) => typeof valor === 'string' && valor.trim() !== '';
+
 // Devuelve un mensaje de error o null. Revisa forma, largos, coordenadas y links de cada ciudad y atracción.
-function validarCiudades(ciudades) {
+// Con "anteriores" (las ciudades que ya estaban guardadas) también exige que lo NUEVO venga completo:
+// una ciudad nueva necesita sus coordenadas y una atracción nueva, descripción, tipo, imagen y coordenadas.
+// Lo que ya existía no se obliga a completar, para no impedir guardar un país con datos viejos incompletos.
+function validarCiudades(ciudades, anteriores) {
   if (!Array.isArray(ciudades) || ciudades.length > 60) return 'Las ciudades tienen que ser una lista (máximo 60).';
+  const controlaNuevas = Array.isArray(anteriores);
+  const previas = new Map((controlaNuevas ? anteriores : []).map(c => [c.nombre, c]));
   const camposCiudad = ['nombre', 'consejos', 'actividades', 'comentarios'];
   const camposAtraccion = ['nombre', 'descripcion', 'horario', 'tipo', 'ubicacion'];
   const nombres = new Set();
@@ -1020,6 +1032,13 @@ function validarCiudades(ciudades) {
     if (!['consejos', 'actividades', 'comentarios'].every(c => textoOpcional(ciudad[c], 3000))) return `Un texto de ${ciudad.nombre} es demasiado largo.`;
     if (!urlSegura(ciudad.infoWikipedia)) return `El link de Wikipedia de ${ciudad.nombre} no es válido.`;
     if (!enValido(ciudad.en, camposCiudad, 3000)) return `La traducción de ${ciudad.nombre} no tiene el formato esperado.`;
+    // El centro de la ciudad (solo lo usa el panel): si viene tiene que ser válido, y en una ciudad nueva es obligatorio.
+    const previa = previas.get(ciudad.nombre);
+    const ciudadNueva = controlaNuevas && !previa;
+    const hayCentro = ciudad.latitud != null || ciudad.longitud != null;
+    if ((hayCentro || ciudadNueva) && !coordenadasUsables(ciudad.latitud, ciudad.longitud)) {
+      return `Las coordenadas de la ciudad "${ciudad.nombre}" no son válidas: completá la latitud (-90 a 90) y la longitud (-180 a 180).`;
+    }
     const atracciones = ciudad.atracciones ?? [];
     if (!Array.isArray(atracciones) || atracciones.length > 30) return `Las atracciones de ${ciudad.nombre} tienen que ser una lista (máximo 30).`;
     for (const a of atracciones) {
@@ -1041,6 +1060,14 @@ function validarCiudades(ciudades) {
         if (!sinCoordenadas && (typeof u.latitud !== 'number' || u.latitud < -90 || u.latitud > 90 || typeof u.longitud !== 'number' || u.longitud < -180 || u.longitud > 180)) {
           return `Las coordenadas de "${a.nombre}" no son válidas: completá la latitud y la longitud, o dejá las dos vacías.`;
         }
+      }
+      // Una atracción nueva (su nombre no estaba en esa ciudad) tiene que venir completa.
+      const nueva = controlaNuevas && !(previa?.atracciones ?? []).some(p => p.nombre === a.nombre);
+      if (nueva) {
+        if (!textoCompleto(a.descripcion)) return `La atracción "${a.nombre}" necesita una descripción.`;
+        if (!textoCompleto(a.tipo)) return `La atracción "${a.nombre}" necesita un tipo.`;
+        if (!textoCompleto(a.imagen)) return `La atracción "${a.nombre}" necesita una imagen (link http o https).`;
+        if (!coordenadasUsables(a.ubicacion?.latitud, a.ubicacion?.longitud)) return `La atracción "${a.nombre}" necesita su latitud y su longitud.`;
       }
       if (!enValido(a.en, camposAtraccion, 3000)) return `La traducción de "${a.nombre}" no tiene el formato esperado.`;
     }
@@ -1096,9 +1123,10 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
   }
   let ciudadesNuevas = [];
   if (body.ciudades !== undefined) {
-    const error = validarCiudades(body.ciudades);
+    const ciudadesGuardadas = parseJson(pais.ciudades, []) || [];
+    const error = validarCiudades(body.ciudades, ciudadesGuardadas);
     if (error) return res.status(400).json({ error });
-    const anteriores = new Set((parseJson(pais.ciudades, []) || []).map(c => c.nombre));
+    const anteriores = new Set(ciudadesGuardadas.map(c => c.nombre));
     const enviadas = new Set(body.ciudades.map(c => c.nombre));
     // Una ciudad no se puede quitar (ni renombrar): sus comentarios, valoraciones y favoritos la
     // encuentran por el nombre, y quedarían sueltos.

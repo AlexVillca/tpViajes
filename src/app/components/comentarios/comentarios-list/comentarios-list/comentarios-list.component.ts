@@ -234,6 +234,27 @@ guardarEdicion(comentario: Comentario): void {
   }
 
   /**
+   * Los tres puntos aparecen en los comentarios ajenos (opción Reportar) y en el propio (opciones Editar y
+   * Eliminar). Mientras estás editando tu comentario se esconden: ahí se ven Guardar y Cancelar.
+   */
+  tieneMenu(comentario: Comentario): boolean {
+    if (this.puedeReportar(comentario)) return true;
+    return this.esComentarioPropio(comentario) && !!comentario.id && this.comentarioEnEdicionId !== comentario.id;
+  }
+
+  /** "Editar" del menú: cierra el menú y pasa el comentario a modo edición. */
+  editarDesdeMenu(comentario: Comentario): void {
+    this.menuAbiertoId = null;
+    this.iniciarEdicion(comentario);
+  }
+
+  /** "Eliminar" del menú: cierra el menú y pide confirmar antes de borrar. */
+  eliminarDesdeMenu(comentario: Comentario): void {
+    this.menuAbiertoId = null;
+    this.pedirEliminar(comentario);
+  }
+
+  /**
    * Abre o cierra el menú de los tres puntos de un comentario.
    * Cómo: si ya estaba abierto lo cierra; si no, lo abre (y cierra el de otro comentario, porque
    * hay uno solo abierto a la vez). stopPropagation evita que este mismo clic llegue al documento,

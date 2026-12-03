@@ -18,7 +18,7 @@
       @if (imagenesRotas.length) {
         <ul class="m-0 mt-2 max-h-48 list-none space-y-1 overflow-y-auto p-0 text-sm">
           @for (r of imagenesRotas; track $index) {
-            <li><button type="button" class="enlace cursor-pointer border-0 bg-transparent p-0 text-left" (click)="irA(r)">{{ r.pais.nombre }} · {{ r.ciudad }} · {{ r.atraccion || ('admin.catalogo.sinNombre' | translate) }}</button></li>
+            <li><button type="button" class="enlace cursor-pointer border-0 bg-transparent p-0 text-left" (click)="irA(r)">{{ nombrePais(r.pais) }} · {{ r.ciudad }} · {{ r.atraccion || ('admin.catalogo.sinNombre' | translate) }}</button></li>
           }
         </ul>
       }
@@ -36,7 +36,7 @@
             <button type="button" (click)="elegir(p)" [attr.aria-current]="original?.id === p.id ? 'true' : null"
               class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-marca-foco"
               [ngClass]="original?.id === p.id ? 'bg-marca text-white' : 'bg-transparent text-tinta-media hover:bg-superficie-clara'">
-              <span class="truncate">{{ p.nombre }}</span>
+              <span class="truncate">{{ nombrePais(p) }}</span>
               @if (!p.visible) {
                 <span class="shrink-0 rounded-full bg-peligro/15 px-2 py-0.5 text-[11px] font-semibold" [class.text-peligro]="original?.id !== p.id">{{ 'admin.catalogo.oculto' | translate }}</span>
               }
@@ -122,7 +122,7 @@
               <fieldset class="m-0 mt-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
                 <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.nombre' | translate }}</legend>
                 <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.espanol' | translate }}
-                  <input id="ciudad-nombre" class="campo text-sm font-normal text-tinta" [(ngModel)]="c.nombre" maxlength="120" required [disabled]="!esNueva(c)" />
+                  <input id="ciudad-nombre" class="campo text-sm font-normal text-tinta" [class.campo-faltante]="faltaCiudad(c, 'nombre')" [attr.aria-invalid]="faltaCiudad(c, 'nombre')" [(ngModel)]="c.nombre" maxlength="120" required [disabled]="!esNueva(c)" />
                 </label>
                 <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.ingles' | translate }}
                   <input class="campo text-sm font-normal text-tinta" lang="en" [ngModel]="textoEn(c, 'nombre')" (ngModelChange)="setTextoEn(c, 'nombre', $event)" maxlength="120" />
@@ -134,6 +134,19 @@
               <label class="mt-3 flex flex-col gap-1 text-sm font-semibold">{{ 'admin.campos.infoWikipedia' | translate }}
                 <input class="campo font-normal" type="url" [(ngModel)]="c.infoWikipedia" maxlength="1000" placeholder="https://es.wikipedia.org/wiki/..." />
               </label>
+              <!-- Centro de la ciudad: solo sirve para avisar si una atracción queda lejos. No se muestra en la ficha pública. -->
+              <fieldset class="m-0 mt-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
+                <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.catalogo.coordenadasCiudad' | translate }}@if (esNueva(c)) { <span class="text-peligro" aria-hidden="true"> *</span> }</legend>
+                <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.campos.latitud' | translate }}
+                  <input class="campo text-sm font-normal tabular-nums text-tinta" inputmode="decimal" [class.campo-faltante]="faltaCiudad(c, 'latitud')" [attr.aria-invalid]="faltaCiudad(c, 'latitud')" [required]="esNueva(c)"
+                    [placeholder]="'admin.catalogo.ejemploLatitud' | translate" [ngModel]="c.latitud" (ngModelChange)="setCoordenadaCiudad(c, 'latitud', $event)" />
+                </label>
+                <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.campos.longitud' | translate }}
+                  <input class="campo text-sm font-normal tabular-nums text-tinta" inputmode="decimal" [class.campo-faltante]="faltaCiudad(c, 'longitud')" [attr.aria-invalid]="faltaCiudad(c, 'longitud')" [required]="esNueva(c)"
+                    [placeholder]="'admin.catalogo.ejemploLongitud' | translate" [ngModel]="c.longitud" (ngModelChange)="setCoordenadaCiudad(c, 'longitud', $event)" />
+                </label>
+                <p class="m-0 text-xs text-tinta-suave sm:col-span-2">{{ 'admin.catalogo.coordenadasCiudadAyuda' | translate }}</p>
+              </fieldset>
               @for (campo of camposCiudad; track campo) {
                 <fieldset class="m-0 mt-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
                   <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.' + campo | translate }}</legend>
@@ -147,7 +160,8 @@
               }
             </section>
 
-            <h3 class="m-0 mb-3 text-base font-bold">{{ 'admin.catalogo.atracciones' | translate }}</h3>
+            <h3 class="m-0 mb-1 text-base font-bold">{{ 'admin.catalogo.atracciones' | translate }}</h3>
+            <p class="m-0 mb-3 text-xs text-tinta-suave"><span class="text-peligro" aria-hidden="true">*</span> {{ 'admin.catalogo.leyendaObligatorio' | translate }}</p>
             <ul class="m-0 list-none space-y-4 p-0">
               @for (a of c.atracciones; track i; let i = $index) {
                 <li class="rounded-xl border border-solid border-superficie-linea bg-white px-4 py-4">
@@ -165,12 +179,12 @@
                     <div class="min-w-0">
                       @for (campo of camposAtraccion; track campo) {
                         <fieldset class="m-0 mb-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
-                          <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.' + campo | translate }}</legend>
+                          <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.' + campo | translate }}@if (esObligatorio(campo)) { <span class="text-peligro" aria-hidden="true"> *</span> }</legend>
                           <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.espanol' | translate }}
                             @if (esLargo(campo)) {
-                              <textarea class="campo min-h-[70px] text-sm font-normal text-tinta" [ngModel]="textoAtraccion(a, campo)" (ngModelChange)="setTextoAtraccion(a, campo, $event)" [maxlength]="largoMaximo(campo)"></textarea>
+                              <textarea class="campo min-h-[70px] text-sm font-normal text-tinta" [class.campo-faltante]="esObligatorio(campo) && falta(c, a, $any(campo))" [attr.aria-invalid]="esObligatorio(campo) && falta(c, a, $any(campo))" [required]="esObligatorio(campo)" [ngModel]="textoAtraccion(a, campo)" (ngModelChange)="setTextoAtraccion(a, campo, $event)" [maxlength]="largoMaximo(campo)"></textarea>
                             } @else {
-                              <input [id]="campo === 'nombre' ? 'atraccion-nombre-' + i : null" class="campo text-sm font-normal text-tinta" [ngModel]="textoAtraccion(a, campo)" (ngModelChange)="setTextoAtraccion(a, campo, $event)" [maxlength]="largoMaximo(campo)" [required]="campo === 'nombre'" />
+                              <input [id]="campo === 'nombre' ? 'atraccion-nombre-' + i : null" class="campo text-sm font-normal text-tinta" [class.campo-faltante]="esObligatorio(campo) && falta(c, a, $any(campo))" [attr.aria-invalid]="esObligatorio(campo) && falta(c, a, $any(campo))" [ngModel]="textoAtraccion(a, campo)" (ngModelChange)="setTextoAtraccion(a, campo, $event)" [maxlength]="largoMaximo(campo)" [required]="esObligatorio(campo)" />
                             }
                           </label>
                           <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.ingles' | translate }}
@@ -192,18 +206,26 @@
                         </label>
                       </fieldset>
                       <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{{ 'admin.campos.imagen' | translate }}
-                          <input class="campo font-normal" type="url" [(ngModel)]="a.imagen" (ngModelChange)="quitarCredito(a)" (change)="reprobar(a, i)" maxlength="1000" placeholder="https://..." />
+                        <label class="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{{ 'admin.campos.imagen' | translate }} <span class="text-peligro" aria-hidden="true">*</span>
+                          <input class="campo font-normal" [class.campo-faltante]="falta(c, a, 'imagen')" [attr.aria-invalid]="falta(c, a, 'imagen')" required type="url" [(ngModel)]="a.imagen" (ngModelChange)="quitarCredito(a)" (change)="reprobar(a, i)" maxlength="1000" placeholder="https://..." />
                         </label>
                         <label class="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{{ 'admin.campos.paginaWeb' | translate }}
                           <input class="campo font-normal" type="url" [(ngModel)]="a.paginaWeb" maxlength="1000" placeholder="https://..." />
                         </label>
-                        <label class="flex flex-col gap-1 text-sm font-semibold">{{ 'admin.campos.latitud' | translate }}
-                          <input class="campo font-normal tabular-nums" inputmode="decimal" [ngModel]="a.ubicacion?.latitud" (ngModelChange)="setCoordenada(a, 'latitud', $event)" />
+                        <label class="flex flex-col gap-1 text-sm font-semibold">{{ 'admin.campos.latitud' | translate }} <span class="text-peligro" aria-hidden="true">*</span>
+                          <input class="campo font-normal tabular-nums" inputmode="decimal" required [class.campo-faltante]="falta(c, a, 'latitud')" [attr.aria-invalid]="falta(c, a, 'latitud')"
+                            [placeholder]="'admin.catalogo.ejemploLatitud' | translate" [ngModel]="a.ubicacion?.latitud" (ngModelChange)="setCoordenada(a, 'latitud', $event)" />
                         </label>
-                        <label class="flex flex-col gap-1 text-sm font-semibold">{{ 'admin.campos.longitud' | translate }}
-                          <input class="campo font-normal tabular-nums" inputmode="decimal" [ngModel]="a.ubicacion?.longitud" (ngModelChange)="setCoordenada(a, 'longitud', $event)" />
+                        <label class="flex flex-col gap-1 text-sm font-semibold">{{ 'admin.campos.longitud' | translate }} <span class="text-peligro" aria-hidden="true">*</span>
+                          <input class="campo font-normal tabular-nums" inputmode="decimal" required [class.campo-faltante]="falta(c, a, 'longitud')" [attr.aria-invalid]="falta(c, a, 'longitud')"
+                            [placeholder]="'admin.catalogo.ejemploLongitud' | translate" [ngModel]="a.ubicacion?.longitud" (ngModelChange)="setCoordenada(a, 'longitud', $event)" />
                         </label>
+                        <p class="m-0 text-xs text-tinta-suave sm:col-span-2">{{ 'admin.catalogo.ayudaCoordenadas' | translate }}</p>
+                        @if (kmLejosDeCiudad(c, a); as km) {
+                          <p class="m-0 rounded-lg border border-solid border-peligro bg-peligro-fondo px-3 py-2 text-sm text-peligro-oscuro sm:col-span-2" role="status">
+                            {{ 'admin.catalogo.lejosDeCiudad' | translate: { km: km } }}
+                          </p>
+                        }
                       </div>
                     </div>
                   </div>
@@ -230,7 +252,7 @@
   </div>
 
   @if (paisPendiente) {
-    <app-pop-up-confirmar [texto]="'admin.catalogo.confirmarSalir'" [parametros]="{ pais: original?.nombre }"
+    <app-pop-up-confirmar [texto]="'admin.catalogo.confirmarSalir'" [parametros]="{ pais: original ? nombrePais(original) : '' }"
       (confirmar)="abrir(paisPendiente!)" (cancelar)="paisPendiente = null"></app-pop-up-confirmar>
   }
   @if (atraccionABorrar !== null) {

@@ -42,6 +42,9 @@ export interface TextosPaisEn {
 
 export interface Ciudad {
   nombre: string;
+  /** Centro de la ciudad. Solo lo usa el panel de administración (para avisar si una atracción queda lejos); no se muestra en la ficha. */
+  latitud?: number | null;
+  longitud?: number | null;
   infoWikipedia?: string;
   actividades?: string;
   consejos?: string;

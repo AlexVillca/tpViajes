@@ -127,14 +127,16 @@ describe('ComentariosListComponent - reportar comentarios', () => {
   const botonesMenu = (el: HTMLElement) =>
     Array.from(el.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'));
 
+  /** Los tres puntos del comentario de otra persona (el de tu comentario también tiene menú, pero con Editar y Eliminar). */
+  const menuAjeno = (el: HTMLElement) => botonesMenu(el).find(b => b.getAttribute('aria-label')!.includes('otra'))!;
+
   /** La opción "Reportar" del menú que está abierto (null si no hay ninguno abierto). */
   const opcionReportar = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[role="menuitem"]');
 
-  it('los tres puntos aparecen solo en los comentarios ajenos y con la sesión iniciada', () => {
+  it('los tres puntos aparecen con la sesión iniciada: uno por comentario ajeno (Reportar) y uno en el tuyo (Editar y Eliminar)', () => {
     const { fixture } = crear(jasmine.createSpy());
     const botones = botonesMenu(fixture.nativeElement);
-    expect(botones.length).toBe(1);
-    expect(botones[0].getAttribute('aria-label')).toBe('Opciones del comentario de otra');
+    expect(botones.map(x => x.getAttribute('aria-label'))).toEqual(['Opciones del comentario de yo', 'Opciones del comentario de otra']);
     expect(opcionReportar(fixture.nativeElement)).toBeNull('el menú empieza cerrado');
 
     TestBed.resetTestingModule();
@@ -145,7 +147,7 @@ describe('ComentariosListComponent - reportar comentarios', () => {
   it('desde el menú pide confirmación, manda el reporte y la opción pasa a "Reportado"', () => {
     const reportar = jasmine.createSpy('reportarComentario').and.returnValue(of(undefined));
     const { fixture, feedback } = crear(reportar);
-    botonesMenu(fixture.nativeElement)[0].click();
+    menuAjeno(fixture.nativeElement).click();
     fixture.detectChanges();
     const opcion = opcionReportar(fixture.nativeElement)!;
     expect(opcion.getAttribute('aria-label')).toBe('Reportar el comentario de otra');
@@ -160,7 +162,7 @@ describe('ComentariosListComponent - reportar comentarios', () => {
     expect(reportar).toHaveBeenCalledWith('ajeno');
     expect(feedback.success).toHaveBeenCalledWith('comentarios.reportado');
 
-    botonesMenu(fixture.nativeElement)[0].click();
+    menuAjeno(fixture.nativeElement).click();
     fixture.detectChanges();
     const reportada = opcionReportar(fixture.nativeElement)!;
     expect(reportada.textContent?.trim()).toBe('Reportado');
@@ -169,7 +171,7 @@ describe('ComentariosListComponent - reportar comentarios', () => {
 
   it('el menú de los tres puntos se cierra al hacer clic afuera', () => {
     const { fixture } = crear(jasmine.createSpy());
-    botonesMenu(fixture.nativeElement)[0].click();
+    menuAjeno(fixture.nativeElement).click();
     fixture.detectChanges();
     expect(opcionReportar(fixture.nativeElement)).not.toBeNull();
 
@@ -273,12 +275,28 @@ describe('ComentariosListComponent - un comentario por ciudad', () => {
     expect(el.textContent).not.toContain('Mi comentario');
   });
 
-  it('Editar y Eliminar también quedan a la derecha', () => {
+  it('Editar y Eliminar están en el menú de los tres puntos de tu comentario, no como botones sueltos', () => {
     const fixture = crear(comentarios);
-    const botones = fixture.nativeElement.querySelector('.justify-end');
-    expect(botones).not.toBeNull();
-    expect(botones.textContent).toContain('Editar');
-    expect(botones.textContent).toContain('Eliminar');
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.justify-end')).toBeNull('sin editar no hay botones sueltos');
+    const propio = el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(propio).not.toBeNull();
+    propio.click();
+    fixture.detectChanges();
+    const opciones = Array.from(el.querySelectorAll('[role="menuitem"]')).map(o => o.textContent!.trim());
+    expect(opciones).toEqual(['Editar', 'Eliminar']);
+  });
+
+  it('"Editar" del menú pasa a edición (y esconde los tres puntos) y "Eliminar" pide confirmar', () => {
+    const fixture = crear(comentarios);
+    const c = fixture.componentInstance;
+    c.editarDesdeMenu(comentarios[1]);
+    fixture.detectChanges();
+    expect(c.comentarioEnEdicionId).toBe(comentarios[1].id!);
+    expect(c.tieneMenu(comentarios[1])).toBeFalse();
+    c.cancelarEdicion();
+    c.eliminarDesdeMenu(comentarios[1]);
+    expect(c.comentarioAEliminar).toBeTruthy();
   });
 
   it('los botones Guardar y Cancelar de la edición quedan a la derecha', () => {

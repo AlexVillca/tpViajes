@@ -28,7 +28,8 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
   private subIdioma?: Subscription;
 
   ngAfterViewInit(): void {
-    this.map = L.map(this.idMapa, { scrollWheelZoom: false }).setView([0, 0], 2);
+    // scrollWheelZoom: la rueda del mouse acerca y aleja, igual que en el mapa de los países y el de Explorar el mundo.
+    this.map = L.map(this.idMapa, { scrollWheelZoom: true }).setView([0, 0], 2);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics'

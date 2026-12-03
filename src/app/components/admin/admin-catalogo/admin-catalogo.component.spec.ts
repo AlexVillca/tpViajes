@@ -5,6 +5,7 @@ import { AdminService } from '../../../core/service/admin.service';
 import { PaisesService } from '../../../core/service/paises.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { Pais } from '../../../models/interface/pais.interface';
+import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
 
 describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => {
@@ -94,6 +95,8 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     componente.agregarCiudad();
     componente.ciudad!.nombre = 'Florencia';
     componente.setTextoEn(componente.ciudad, 'nombre', 'Florence');
+    componente.setCoordenadaCiudad(componente.ciudad!, 'latitud', '43.7696');
+    componente.setCoordenadaCiudad(componente.ciudad!, 'longitud', '11.2558');
     componente.guardar();
     const enviadas = admin.actualizarPais.calls.mostRecent().args[1].ciudades;
     expect(enviadas.map((c: { nombre: string }) => c.nombre)).toEqual(['Roma', 'Florencia']);
@@ -134,5 +137,93 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     expect(coliseo.ubicacion).toEqual({ direccion: 'Piazza', latitud: null, longitud: null });
     componente.setCoordenada(coliseo, 'longitud', 'no es un número');
     expect(coliseo.ubicacion!.longitud).toBeNull();
+  });
+
+  // --- Validación de datos obligatorios al guardar ---
+
+  /** Agrega una atracción nueva vacía a la ciudad abierta y la devuelve. */
+  function atraccionNueva(componente: AdminCatalogoComponent) {
+    componente.agregarAtraccion();
+    const c = componente.ciudad!;
+    return { c, a: c.atracciones![c.atracciones!.length - 1] };
+  }
+
+  it('no guarda una atracción nueva incompleta: avisa, marca los campos y no llama al servidor', () => {
+    const { fixture, componente, admin } = crear();
+    const feedback = TestBed.inject(FeedbackService) as jasmine.SpyObj<FeedbackService>;
+    const { c, a } = atraccionNueva(componente);
+    componente.guardar();
+    fixture.detectChanges();
+    expect(admin.actualizarPais).not.toHaveBeenCalled();
+    expect(feedback.error).toHaveBeenCalledWith('admin.catalogo.faltanDatos');
+    for (const campo of ['nombre', 'tipo', 'descripcion', 'imagen', 'latitud', 'longitud'] as const) {
+      expect(componente.falta(c, a, campo)).withContext(campo).toBeTrue();
+    }
+    expect(fixture.nativeElement.querySelectorAll('.campo-faltante').length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('antes de apretar guardar no marca nada en rojo', () => {
+    const { fixture, componente } = crear();
+    atraccionNueva(componente);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.campo-faltante').length).toBe(0);
+  });
+
+  it('con todo completo la atracción nueva se guarda', () => {
+    const { componente, admin } = crear();
+    const { a } = atraccionNueva(componente);
+    Object.assign(a, { nombre: 'Foro', tipo: 'Ruinas', descripcion: 'Antiguo.', imagen: 'https://x.com/f.jpg' });
+    componente.setCoordenada(a, 'latitud', '41.8925');
+    componente.setCoordenada(a, 'longitud', '12.4853');
+    componente.guardar();
+    expect(admin.actualizarPais).toHaveBeenCalled();
+  });
+
+  it('las coordenadas 0 y 0 cuentan como vacías', () => {
+    const { componente } = crear();
+    const { c, a } = atraccionNueva(componente);
+    componente.setCoordenada(a, 'latitud', '0');
+    componente.setCoordenada(a, 'longitud', '0');
+    componente.guardar();
+    expect(componente.falta(c, a, 'latitud')).toBeTrue();
+    expect(componente.falta(c, a, 'longitud')).toBeTrue();
+  });
+
+  it('una ciudad nueva sin coordenadas no se guarda; las guardadas no lo exigen', () => {
+    const { componente, admin } = crear();
+    expect(componente.faltaCiudad(componente.borrador!.ciudades![0], 'latitud')).toBeFalse();
+    componente.agregarCiudad();
+    componente.ciudad!.nombre = 'Florencia';
+    componente.guardar();
+    expect(admin.actualizarPais).not.toHaveBeenCalled();
+    expect(componente.faltaCiudad(componente.ciudad!, 'latitud')).toBeTrue();
+  });
+
+  it('avisa cuando la atracción queda a más de 50 km del centro de la ciudad', () => {
+    const { componente } = crear();
+    const { c, a } = atraccionNueva(componente);
+    c.latitud = 41.9; c.longitud = 12.5;
+    componente.setCoordenada(a, 'latitud', '41.91');
+    componente.setCoordenada(a, 'longitud', '12.51');
+    expect(componente.kmLejosDeCiudad(c, a)).toBeNull();
+    componente.setCoordenada(a, 'latitud', '-41.91'); // signo invertido: cae en otro hemisferio
+    expect(componente.kmLejosDeCiudad(c, a)).toBeGreaterThan(50);
+  });
+
+  it('la lista de países del admin cambia de idioma, y el buscador entiende los dos nombres', () => {
+    const { fixture, componente } = crear();
+    const idioma = TestBed.inject(IdiomaService);
+    const nombres = () => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('aside li button span.truncate')).map(e => e.textContent!.trim());
+    idioma.cambiar('es');
+    fixture.detectChanges();
+    expect(nombres()).toEqual(['Italia']);
+    idioma.cambiar('en');
+    fixture.detectChanges();
+    expect(nombres()).toEqual(['Italy']);
+    componente.busqueda = 'ital';
+    expect(componente.paisesFiltrados.length).toBe(1);
+    componente.busqueda = 'italy';
+    expect(componente.paisesFiltrados.length).toBe(1);
+    idioma.cambiar('es');
   });
 });

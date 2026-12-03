@@ -41,9 +41,14 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       zoom: 6
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    // Mismo fondo satelital de Esri (con nombres y fronteras encima) que los mapas de Explorar el mundo
+    // y de las atracciones de cada ciudad, para que los tres mapas se vean iguales.
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap'
+      attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics'
+    }).addTo(this.map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19
     }).addTo(this.map);
 
     this.marcador = L.marker([this.lat, this.lon]).addTo(this.map)

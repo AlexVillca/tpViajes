@@ -31,6 +31,11 @@ describe('MapaAtraccionesComponent - teclado y nombres', () => {
     expect(pines().length).toBe(2);
   });
 
+  it('la rueda del mouse hace zoom, igual que en los otros mapas', () => {
+    const mapa = (fixture.componentInstance as unknown as { map: L.Map }).map;
+    expect(mapa.scrollWheelZoom.enabled()).toBeTrue();
+  });
+
   it('Enter o Espacio sobre un pin llevan a su tarjeta, como el clic', () => {
     const elegidos: number[] = [];
     fixture.componentInstance.seleccionar.subscribe((i: number) => elegidos.push(i));
