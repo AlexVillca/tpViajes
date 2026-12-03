@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { PaisesService } from '../../core/service/paises.service';
 import { DatoPipe } from '../../core/i18n/idioma.pipes';
 import { Atraccion, Ciudad, Pais } from '../../models/interface/pais.interface';
+import { normalizarTexto } from '../../core/utils/texto.util';
 
 /** Una ciudad del catálogo con su país (para las opciones). */
 interface CiudadDePais { pais: Pais; ciudad: Ciudad; }
@@ -79,7 +80,17 @@ export class JuegoFotosComponent implements OnInit, OnDestroy {
     const disponibles = noRecientes.length ? noRecientes : this.fotos;
     const foto = disponibles[Math.floor(Math.random() * disponibles.length)];
     this.recientes = [...this.recientes, foto].slice(-20);
-    const otras = mezclar(this.ciudades.filter(c => !(c.pais.id === foto.pais.id && c.ciudad.nombre === foto.ciudad.nombre))).slice(0, 3);
+    // Las opciones incorrectas no pueden ser la misma ciudad con otro nombre (Estambul está dos veces en el
+    // catálogo: "parte europea" y "parte asiática"), ni repetirse entre sí.
+    const vistas = new Set([nombreBase(foto.ciudad.nombre)]);
+    const otras: CiudadDePais[] = [];
+    for (const c of mezclar(this.ciudades)) {
+      const nombre = nombreBase(c.ciudad.nombre);
+      if (vistas.has(nombre)) continue;
+      vistas.add(nombre);
+      otras.push(c);
+      if (otras.length === 3) break;
+    }
     this.foto = foto;
     this.opciones = mezclar([{ pais: foto.pais, ciudad: foto.ciudad }, ...otras]);
     this.resuelta = false;
@@ -124,6 +135,11 @@ export class JuegoFotosComponent implements OnInit, OnDestroy {
     this.mensaje = acerto ? 'juego.fotos.correcto' : 'juego.fotos.agotados';
     this.temporizador = setTimeout(() => this.siguiente(), 3500);
   }
+}
+
+/** Nombre de una ciudad sin la aclaración final entre paréntesis ni tildes: "Estambul (parte europea)" -> "estambul". */
+function nombreBase(nombre: string): string {
+  return normalizarTexto(nombre.replace(/\s*\([^)]*\)\s*$/, ''));
 }
 
 /** Copia mezclada con Fisher-Yates: todos los órdenes son igual de probables. */

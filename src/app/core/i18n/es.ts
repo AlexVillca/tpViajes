@@ -479,7 +479,8 @@ export const es = {
     sinResultados: 'No encontramos atracciones con esa búsqueda.',
     diaLleno: 'Este día ya tiene {{n}} atracciones, el máximo.',
     mapa: 'Recorrido del día {{n}}',
-    lineaRecta: 'Las distancias son en línea recta: el camino real siempre es un poco más largo.'
+    lineaRecta: 'Las distancias son en línea recta: el camino real siempre es un poco más largo.',
+    salirSinGuardar: 'No se pudieron guardar los últimos cambios del viaje. Si salís ahora, se pierden. ¿Querés salir igual?'
   },
   ranking: {
     titulo: 'Ranking global',

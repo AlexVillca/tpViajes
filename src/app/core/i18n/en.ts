@@ -477,7 +477,8 @@ export const en: Diccionario = {
     sinResultados: 'No attractions match your search.',
     diaLleno: 'This day already has {{n}} attractions, the maximum.',
     mapa: 'Route of day {{n}}',
-    lineaRecta: 'Distances are in a straight line: the real route is always a bit longer.'
+    lineaRecta: 'Distances are in a straight line: the real route is always a bit longer.',
+    salirSinGuardar: 'The latest changes to the trip could not be saved. If you leave now, they will be lost. Do you want to leave anyway?'
   },
   ranking: {
     titulo: 'Global ranking',

@@ -1,9 +1,9 @@
-import { Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, DestroyRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, debounceTime, forkJoin, map, of, Subject, switchMap } from 'rxjs';
+import { catchError, concatMap, debounceTime, forkJoin, map, of, Subject } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
@@ -15,6 +15,7 @@ import { normalizarTexto } from '../../../core/utils/texto.util';
 import { Atraccion, Ciudad, Pais } from '../../../models/interface/pais.interface';
 import { MapaRecorridoComponent, Parada } from '../mapa-recorrido/mapa-recorrido.component';
 import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-confirmar.component';
+import { ConCambiosSinGuardar } from '../../../core/auth/cambios-sin-guardar.guard';
 
 /** Una atracción del catálogo con su ciudad, su país y dónde está (si tiene coordenadas). */
 export interface AtraccionDelCatalogo {
@@ -54,7 +55,7 @@ const claveDe = (paisId: string, ciudad: string, atraccion: string): string => `
   imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, DatoPipe, MapaRecorridoComponent, PopUpConfirmarComponent],
   templateUrl: './viaje-detalle.component.html'
 })
-export class ViajeDetalleComponent implements OnInit, OnDestroy {
+export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGuardar {
   private readonly route = inject(ActivatedRoute);
   private readonly viajesService = inject(ViajesService);
   private readonly paisesService = inject(PaisesService);
@@ -79,6 +80,8 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy {
   nombreEditado = '';
   /** El día que se está por quitar (mientras se muestra la confirmación). */
   diaABorrar: number | null = null;
+  /** Mientras se pregunta si salir sin guardar: la respuesta que espera la guarda de la ruta. */
+  salidaPendiente: ((salir: boolean) => void) | null = null;
 
   private catalogo: AtraccionDelCatalogo[] = [];
   private porClave = new Map<string, AtraccionDelCatalogo>();
@@ -97,11 +100,12 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy {
       error: (e: Error) => { this.cargando = false; this.error = e.message; }
     });
 
-    // Guardado automático: espera un momento sin cambios y manda el viaje entero. Si llega otro cambio
-    // mientras se guarda, el pedido anterior se descarta y vale el último (que tiene todo).
+    // Guardado automático: espera un momento sin cambios y manda el viaje entero. Los guardados van de a uno
+    // (concatMap): si llega otro cambio mientras se guarda, el nuevo espera a que termine el anterior. Así dos
+    // pedidos nunca se cruzan en el camino y en la base siempre queda el último.
     this.cambios.pipe(
       debounceTime(ESPERA_GUARDADO_MS),
-      switchMap(() => this.enviar()),
+      concatMap(() => this.enviar()),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe();
 
@@ -110,10 +114,29 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    // Si se fue de la página con un cambio sin guardar (o guardándose), se manda igual.
-    if (this.viaje && (this.estadoGuardado === 'pendiente' || this.estadoGuardado === 'guardando')) {
+    // Si se fue de la página con un cambio sin guardar (pendiente, guardándose o que falló), se intenta una vez más.
+    if (this.viaje && this.estadoGuardado !== 'guardado') {
       this.viajesService.guardarViaje(this.viaje.id, { nombre: this.viaje.nombre, dias: this.viaje.dias }).subscribe({ error: () => undefined });
     }
+  }
+
+  /** Lo consulta la guarda de la ruta antes de salir: si el último guardado falló, pregunta antes de perderlo. */
+  puedeSalir(): boolean | Promise<boolean> {
+    if (this.estadoGuardado !== 'error') return true;
+    return new Promise(resolver => { this.salidaPendiente = resolver; });
+  }
+
+  responderSalida(salir: boolean): void {
+    this.salidaPendiente?.(salir);
+    this.salidaPendiente = null;
+  }
+
+  /** Al cerrar o recargar la pestaña con cambios sin guardar, el navegador pregunta antes (con su propio aviso). */
+  @HostListener('window:beforeunload', ['$event'])
+  avisarAntesDeCerrar(evento: BeforeUnloadEvent): void {
+    if (!this.viaje || this.estadoGuardado === 'guardado') return;
+    evento.preventDefault();
+    evento.returnValue = '';
   }
 
   get dia(): DiaDeViaje | null {

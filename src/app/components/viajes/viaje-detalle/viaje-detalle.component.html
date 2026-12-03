@@ -133,4 +133,10 @@
     (confirmar)="quitarDia(diaABorrar)"
     (cancelar)="diaABorrar = null">
   </app-pop-up-confirmar>
+
+  <app-pop-up-confirmar *ngIf="salidaPendiente"
+    [texto]="'viajes.salirSinGuardar'"
+    (confirmar)="responderSalida(true)"
+    (cancelar)="responderSalida(false)">
+  </app-pop-up-confirmar>
 </main>
