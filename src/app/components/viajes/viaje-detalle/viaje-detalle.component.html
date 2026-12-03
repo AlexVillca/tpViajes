@@ -1,5 +1,16 @@
 <main class="contenedor-pagina mb-10 mt-24 space-y-5 text-tinta sm:mt-28" aria-labelledby="viaje-titulo">
-  <a routerLink="/viajes" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'viajes.volver' | translate }}</a>
+  <!-- Fila superior: volver a Mis viajes a la izquierda; "Cancelar" (solo en un viaje recién creado) y "Listo" a la derecha -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <a routerLink="/viajes" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'viajes.volver' | translate }}</a>
+    @if (viaje && !cargando && !error) {
+      <div class="flex gap-2">
+        @if (esNuevo) {
+          <button type="button" class="btn btn-secundario !min-h-9 !px-4 !py-1.5" (click)="pedirDescartar()">{{ 'viajes.cancelar' | translate }}</button>
+        }
+        <button type="button" class="btn btn-primario !min-h-9 !px-4 !py-1.5" (click)="listo()">{{ 'viajes.listo' | translate }}</button>
+      </div>
+    }
+  </div>
 
   @if (cargando) {
     <div class="panel flex justify-center"><div class="estado" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'comun.cargando' | translate }}</div></div>
@@ -126,6 +137,12 @@
       </section>
     </div>
   }
+
+  <app-pop-up-confirmar *ngIf="confirmandoDescartar"
+    [texto]="'viajes.confirmarDescartar'"
+    (confirmar)="descartar()"
+    (cancelar)="confirmandoDescartar = false">
+  </app-pop-up-confirmar>
 
   <app-pop-up-confirmar *ngIf="diaABorrar !== null"
     [texto]="'viajes.confirmarQuitarDia'"

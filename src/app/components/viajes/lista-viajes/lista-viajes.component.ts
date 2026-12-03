@@ -46,7 +46,7 @@ export class ListaViajesComponent implements OnInit {
     if (!nombre || this.creando || this.viajes.length >= MAX_VIAJES) return;
     this.creando = true;
     this.viajesService.crearViaje(nombre).subscribe({
-      next: viaje => this.router.navigate(['/viajes', viaje.id]),
+      next: viaje => this.router.navigate(['/viajes', viaje.id], { state: { nuevo: true } }),
       error: (e: Error) => { this.creando = false; this.feedback.error(e.message); }
     });
   }

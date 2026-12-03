@@ -1,7 +1,7 @@
 import { Component, DestroyRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, debounceTime, forkJoin, map, of, Subject } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -57,6 +57,7 @@ const claveDe = (paisId: string, ciudad: string, atraccion: string): string => `
 })
 export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGuardar {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly viajesService = inject(ViajesService);
   private readonly paisesService = inject(PaisesService);
   private readonly feedback = inject(FeedbackService);
@@ -82,12 +83,20 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
   diaABorrar: number | null = null;
   /** Mientras se pregunta si salir sin guardar: la respuesta que espera la guarda de la ruta. */
   salidaPendiente: ((salir: boolean) => void) | null = null;
+  /** true si el viaje se acaba de crear desde "Mis viajes": solo entonces se ofrece "Cancelar" (descartarlo). */
+  esNuevo = false;
+  /** true mientras se pregunta si descartar un viaje que ya tiene atracciones. */
+  confirmandoDescartar = false;
+  /** true cuando el viaje se descartó: ya no hay que guardar nada (se acaba de borrar). */
+  private descartado = false;
 
   private catalogo: AtraccionDelCatalogo[] = [];
   private porClave = new Map<string, AtraccionDelCatalogo>();
   private readonly cambios = new Subject<void>();
 
   ngOnInit(): void {
+    // "Mis viajes" avisa con el estado de la navegación que este viaje recién se creó (history.state sobrevive a recargar).
+    this.esNuevo = !!history.state?.nuevo;
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     forkJoin([this.viajesService.getViaje(id), this.paisesService.getPaises()]).subscribe({
       next: ([viaje, paises]) => {
@@ -115,14 +124,14 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
 
   ngOnDestroy(): void {
     // Si se fue de la página con un cambio sin guardar (pendiente, guardándose o que falló), se intenta una vez más.
-    if (this.viaje && this.estadoGuardado !== 'guardado') {
+    if (this.viaje && !this.descartado && this.estadoGuardado !== 'guardado') {
       this.viajesService.guardarViaje(this.viaje.id, { nombre: this.viaje.nombre, dias: this.viaje.dias }).subscribe({ error: () => undefined });
     }
   }
 
   /** Lo consulta la guarda de la ruta antes de salir: si el último guardado falló, pregunta antes de perderlo. */
   puedeSalir(): boolean | Promise<boolean> {
-    if (this.estadoGuardado !== 'error') return true;
+    if (this.descartado || this.estadoGuardado !== 'error') return true;
     return new Promise(resolver => { this.salidaPendiente = resolver; });
   }
 
@@ -131,10 +140,33 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
     this.salidaPendiente = null;
   }
 
+  /** "Listo": el viaje ya está guardado solo, así que alcanza con volver a "Mis viajes". */
+  listo(): void {
+    this.router.navigate(['/viajes']);
+  }
+
+  /** "Cancelar": un viaje sin atracciones se descarta enseguida; si ya tiene, primero se pregunta. */
+  pedirDescartar(): void {
+    if (this.totalAtracciones > 0) this.confirmandoDescartar = true;
+    else this.descartar();
+  }
+
+  /** Borra el viaje recién creado y vuelve a "Mis viajes" (así no quedan viajes vacíos en la lista). */
+  descartar(): void {
+    this.confirmandoDescartar = false;
+    if (!this.viaje) return;
+    // Se marca antes de borrar para que ni el guardado automático ni ngOnDestroy vuelvan a mandar el viaje.
+    this.descartado = true;
+    this.viajesService.borrarViaje(this.viaje.id).subscribe({
+      next: () => this.router.navigate(['/viajes']),
+      error: (e: Error) => { this.descartado = false; this.feedback.error(e.message); }
+    });
+  }
+
   /** Al cerrar o recargar la pestaña con cambios sin guardar, el navegador pregunta antes (con su propio aviso). */
   @HostListener('window:beforeunload', ['$event'])
   avisarAntesDeCerrar(evento: BeforeUnloadEvent): void {
-    if (!this.viaje || this.estadoGuardado === 'guardado') return;
+    if (!this.viaje || this.descartado || this.estadoGuardado === 'guardado') return;
     evento.preventDefault();
     evento.returnValue = '';
   }
