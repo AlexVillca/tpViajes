@@ -26,7 +26,11 @@
           @case ('guardado') { <i class="material-icons text-lg" aria-hidden="true">cloud_done</i>{{ 'viajes.guardado' | translate }} }
           @case ('error') {
             {{ (errorGuardado || 'mensajes.guardarViaje') | translate }}
-            <button type="button" class="btn btn-secundario !min-h-9 !px-3 !py-1" (click)="reintentar()">{{ 'viajes.reintentar' | translate }}</button>
+            @if (viajeBorrado) {
+              <button type="button" class="btn btn-secundario !min-h-9 !px-3 !py-1" (click)="listo()">{{ 'viajes.titulo' | translate }}</button>
+            } @else {
+              <button type="button" class="btn btn-secundario !min-h-9 !px-3 !py-1" (click)="reintentar()">{{ 'viajes.reintentar' | translate }}</button>
+            }
           }
           @default { <i class="material-icons text-lg" aria-hidden="true">sync</i>{{ 'viajes.guardando' | translate }} }
         }

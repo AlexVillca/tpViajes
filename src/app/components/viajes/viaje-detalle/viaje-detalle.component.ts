@@ -1,3 +1,4 @@
+import { esViajeNuevo, olvidarViajeNuevo } from '../../../core/utils/viaje-nuevo.util';
 import { Component, DestroyRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -89,15 +90,17 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
   confirmandoDescartar = false;
   /** true cuando el viaje se descartó: ya no hay que guardar nada (se acaba de borrar). */
   private descartado = false;
+  /** true si el servidor dice que el viaje ya no existe (se borró desde otro lado): no tiene sentido reintentar ni guardar. */
+  viajeBorrado = false;
 
   private catalogo: AtraccionDelCatalogo[] = [];
   private porClave = new Map<string, AtraccionDelCatalogo>();
   private readonly cambios = new Subject<void>();
 
   ngOnInit(): void {
-    // "Mis viajes" avisa con el estado de la navegación que este viaje recién se creó (history.state sobrevive a recargar).
-    this.esNuevo = !!history.state?.nuevo;
     const id = this.route.snapshot.paramMap.get('id') ?? '';
+    // "Mis viajes" deja una marca en sessionStorage cuando recién crea el viaje (sobrevive a recargar, pero se borra al salir).
+    this.esNuevo = esViajeNuevo(id);
     forkJoin([this.viajesService.getViaje(id), this.paisesService.getPaises()]).subscribe({
       next: ([viaje, paises]) => {
         this.armarCatalogo(paises);
@@ -123,16 +126,29 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
   }
 
   ngOnDestroy(): void {
+    // Al salir de la pantalla el viaje deja de ser "nuevo": con "Atrás" ya no se vuelve a ofrecer "Cancelar".
+    olvidarViajeNuevo();
     // Si se fue de la página con un cambio sin guardar (pendiente, guardándose o que falló), se intenta una vez más.
-    if (this.viaje && !this.descartado && this.estadoGuardado !== 'guardado') {
+    if (this.viaje && !this.descartado && !this.viajeBorrado && this.estadoGuardado !== 'guardado') {
       this.viajesService.guardarViaje(this.viaje.id, { nombre: this.viaje.nombre, dias: this.viaje.dias }).subscribe({ error: () => undefined });
     }
   }
 
   /** Lo consulta la guarda de la ruta antes de salir: si el último guardado falló, pregunta antes de perderlo. */
   puedeSalir(): boolean | Promise<boolean> {
-    if (this.descartado || this.estadoGuardado !== 'error') return true;
-    return new Promise(resolver => { this.salidaPendiente = resolver; });
+    if (this.descartado || this.viajeBorrado || this.estadoGuardado === 'guardado' || !this.viaje) return true;
+    const preguntar = () => new Promise<boolean>(resolver => { this.salidaPendiente = resolver; });
+    if (this.estadoGuardado === 'error') return preguntar();
+    // Hay cambios que todavía no se mandaron (o se están mandando): se guardan ahora y recién después se sale,
+    // así la pantalla siguiente (por ejemplo "Mis viajes") ya muestra el cambio. Si falla, se pregunta qué hacer.
+    const viaje = this.viaje;
+    this.estadoGuardado = 'guardando';
+    return new Promise<boolean>(resolver => {
+      this.viajesService.guardarViaje(viaje.id, { nombre: viaje.nombre, dias: viaje.dias }).subscribe({
+        next: () => { this.estadoGuardado = 'guardado'; resolver(true); },
+        error: (e: Error) => { this.estadoGuardado = 'error'; this.errorGuardado = e.message; resolver(preguntar()); }
+      });
+    });
   }
 
   responderSalida(salir: boolean): void {
@@ -140,9 +156,28 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
     this.salidaPendiente = null;
   }
 
-  /** "Listo": el viaje ya está guardado solo, así que alcanza con volver a "Mis viajes". */
+  /**
+   * "Listo": guarda lo que falte y recién después vuelve a "Mis viajes".
+   * Cómo: toma el nombre escrito (por si el cuadro todavía no soltó el foco), y si hay cambios sin guardar
+   * los manda ahora mismo, sin esperar al guardado automático, y espera la respuesta. Así la lista ya
+   * muestra el nombre nuevo. Si el guardado falla, se queda en la pantalla y avisa.
+   */
   listo(): void {
-    this.router.navigate(['/viajes']);
+    if (!this.viaje || this.viajeBorrado || this.descartado) {
+      this.router.navigate(['/viajes']);
+      return;
+    }
+    this.guardarNombre();
+    if (this.estadoGuardado === 'guardado') {
+      this.router.navigate(['/viajes']);
+      return;
+    }
+    const viaje = this.viaje;
+    this.estadoGuardado = 'guardando';
+    this.viajesService.guardarViaje(viaje.id, { nombre: viaje.nombre, dias: viaje.dias }).subscribe({
+      next: () => { this.estadoGuardado = 'guardado'; this.router.navigate(['/viajes']); },
+      error: (e: Error) => { this.estadoGuardado = 'error'; this.errorGuardado = e.message; this.feedback.error(e.message); }
+    });
   }
 
   /** "Cancelar": un viaje sin atracciones se descarta enseguida; si ya tiene, primero se pregunta. */
@@ -166,7 +201,7 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
   /** Al cerrar o recargar la pestaña con cambios sin guardar, el navegador pregunta antes (con su propio aviso). */
   @HostListener('window:beforeunload', ['$event'])
   avisarAntesDeCerrar(evento: BeforeUnloadEvent): void {
-    if (!this.viaje || this.descartado || this.estadoGuardado === 'guardado') return;
+    if (!this.viaje || this.descartado || this.viajeBorrado || this.estadoGuardado === 'guardado') return;
     evento.preventDefault();
     evento.returnValue = '';
   }
@@ -311,7 +346,9 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
       map(() => { if (this.estadoGuardado === 'guardando') this.estadoGuardado = 'guardado'; }),
       catchError((e: Error) => {
         this.estadoGuardado = 'error';
-        this.errorGuardado = e.message;
+        // Un 404 al guardar significa que el viaje ya no existe: se avisa con un mensaje claro y se deja de intentar.
+        this.viajeBorrado = e.message === 'mensajes.recursoNoEncontrado';
+        this.errorGuardado = this.viajeBorrado ? 'viajes.viajeYaNoExiste' : e.message;
         return of(null);
       })
     );
