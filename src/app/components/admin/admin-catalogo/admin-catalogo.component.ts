@@ -11,6 +11,7 @@ import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-con
 import { distanciaKm, esCoordenadaValida, mediana, Punto } from '../../../core/utils/geo';
 import { EstadoImagen, probarImagen } from '../../../core/utils/imagen.util';
 import { VistaPreviaCatalogoComponent } from './vista-previa/vista-previa-catalogo.component';
+import { ejemploDe, IdiomaEjemplo } from './admin-ejemplos.util';
 
 interface ImagenRota { pais: Pais; ciudad: string; atraccion: string; }
 
@@ -150,6 +151,11 @@ export class AdminCatalogoComponent implements OnInit {
 
   get hayCambios(): boolean {
     return !!this.borrador && JSON.stringify(this.borrador) !== JSON.stringify(this.original);
+  }
+
+  /** Ejemplo en gris para un campo de texto vacío (ver admin-ejemplos.util.ts), en el idioma del cuadro. */
+  ejemplo(clave: string, idioma: IdiomaEjemplo): string {
+    return ejemploDe(clave, idioma);
   }
 
   esLargo(campo: string): boolean {

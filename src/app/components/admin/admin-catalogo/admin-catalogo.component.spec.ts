@@ -428,16 +428,6 @@ describe('AdminCatalogoComponent - acordeón de atracciones y pestañas', () => 
     expect(lista.className).toContain('max-h-');
   });
 
-  it('el botón de vista previa de la ciudad está a la altura de las pestañas, a la derecha, en las dos pestañas', () => {
-    const { fixture, componente } = crear();
-    const boton = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Vista previa de la ciudad');
-    expect(boton()).toBeDefined(); // en "Atracciones"
-    expect(boton()!.parentElement!.contains(fixture.nativeElement.querySelector('#pestana-ciudad'))).toBeTrue();
-    componente.pestana = 'ciudad';
-    fixture.detectChanges();
-    expect(boton()).toBeDefined(); // en "Datos de la ciudad"
-  });
-
   it('si se deja una ciudad nueva sin cargar nada para elegir otra, se descarta', () => {
     const { fixture, componente } = crear();
     componente.agregarCiudad();
@@ -461,5 +451,44 @@ describe('AdminCatalogoComponent - acordeón de atracciones y pestañas', () => 
     componente.guardar();
     expect(componente.ciudadIndice).toBe(1); // lo lleva a la ciudad con datos faltantes (las coordenadas)
     expect(componente.pestana).toBe('ciudad');
+  });
+
+  it('el botón de vista previa de la ciudad está dentro del formulario de datos de la ciudad, a la derecha', () => {
+    const { fixture, componente } = crear();
+    componente.pestana = 'ciudad';
+    fixture.detectChanges();
+    const boton = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Vista previa de la ciudad')!;
+    expect(fixture.nativeElement.querySelector('#panel-ciudad').contains(boton)).toBeTrue();
+    expect(boton.parentElement!.classList).toContain('justify-end');
+    expect(fixture.nativeElement.querySelector('[role="tablist"]').contains(boton)).toBeFalse();
+    componente.pestana = 'atracciones';
+    fixture.detectChanges();
+    expect(Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).some(b => b.textContent!.trim() === 'Vista previa de la ciudad')).toBeFalse();
+  });
+
+  it('los campos de texto de la ciudad muestran un ejemplo en su idioma', () => {
+    const { fixture, componente } = crear();
+    componente.pestana = 'ciudad';
+    fixture.detectChanges();
+    const ph = (css: string) => (fixture.nativeElement.querySelector(css) as HTMLInputElement).placeholder;
+    expect(ph('#ciudad-nombre')).toBe('Ej.: Florencia');
+    expect(ph('#panel-ciudad input[lang="en"]')).toBe('e.g. Florence');
+    const textareas = Array.from<HTMLTextAreaElement>(fixture.nativeElement.querySelectorAll('#panel-ciudad textarea'));
+    expect(textareas.length).toBe(6);
+    expect(textareas.every(t => t.placeholder.length > 10)).toBeTrue();
+    expect(textareas[0].placeholder.startsWith('Ej.:')).toBeTrue();
+    expect(textareas[1].placeholder.startsWith('e.g.')).toBeTrue();
+  });
+
+  it('los campos de la atracción desplegada muestran ejemplos (nombre, tipo, descripción, horario y dirección)', () => {
+    const { fixture, componente } = crear();
+    componente.alternarAtraccion(0);
+    fixture.detectChanges();
+    const campos = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('#atraccion-panel-0 input:not([type="url"]):not([inputmode])'));
+    const textareas = Array.from<HTMLTextAreaElement>(fixture.nativeElement.querySelectorAll('#atraccion-panel-0 textarea'));
+    const todos = [...campos, ...textareas];
+    expect(todos.length).toBeGreaterThanOrEqual(10); // nombre, tipo, horario y dirección (x2) + descripción (x2)
+    expect(todos.every(c => c.placeholder.length > 5)).toBeTrue();
+    expect(fixture.nativeElement.querySelector('#atraccion-nombre-0').placeholder).toBe('Ej.: Catedral de Santa María del Fiore');
   });
 });
