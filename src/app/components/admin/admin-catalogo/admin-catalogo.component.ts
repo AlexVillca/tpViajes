@@ -90,6 +90,13 @@ export class AdminCatalogoComponent implements OnInit {
    * la ciudad, la pestaña que más se necesita: los datos si es nueva (hay que completarlos), las atracciones si ya existía.
    */
   set ciudadIndice(indice: number) {
+    // Si se deja una ciudad nueva en la que no se cargó ningún dato, se descarta: no tiene sentido guardarla.
+    // Se quita de la lista, y si la ciudad elegida estaba después, su posición corre un lugar.
+    const actual = this.borrador?.ciudades?.[this._ciudadIndice];
+    if (this.borrador?.ciudades && actual && indice !== this._ciudadIndice && this.esNueva(actual) && this.ciudadVacia(actual)) {
+      this.borrador.ciudades = this.borrador.ciudades.filter(c => c !== actual);
+      if (indice > this._ciudadIndice) indice--;
+    }
     this._ciudadIndice = indice;
     this.atraccionAbierta = null;
     const c = this.borrador?.ciudades?.[indice];
@@ -320,6 +327,15 @@ export class AdminCatalogoComponent implements OnInit {
     const c = this.ciudad;
     if (!c || this.esNueva(c)) return false;
     return !(c.atracciones ?? []).some(a => this.hayQueRevisar(c, a) && this.datosFaltantes(a) > 0);
+  }
+
+  /** Dice si una ciudad no tiene cargado ningún dato (ni nombre, ni coordenadas, ni textos, ni atracciones, ni inglés). */
+  ciudadVacia(c: Ciudad): boolean {
+    const vacio = (v: unknown): boolean => v === null || v === undefined || String(v).trim() === '';
+    const textosEn = Object.values(c.en ?? {}).every(v => vacio(v));
+    return vacio(c.nombre) && vacio(c.latitud) && vacio(c.longitud) && vacio(c.infoWikipedia)
+      && vacio(c.actividades) && vacio(c.consejos) && vacio(c.comentarios)
+      && (c.atracciones?.length ?? 0) === 0 && textosEn;
   }
 
   /** Dice si se puede agregar otra ciudad: no puede haber ya una ciudad nueva sin guardar. */

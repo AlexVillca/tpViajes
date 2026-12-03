@@ -119,7 +119,8 @@
 
           @if (ciudad; as c) {
             <!-- Pestañas de la ciudad: sus datos o sus atracciones (así no se ve todo junto) -->
-            <div class="mb-4 flex gap-1 border-0 border-b border-solid border-superficie-linea" role="tablist" [attr.aria-label]="'admin.catalogo.seccionesCiudad' | translate">
+            <div class="mb-4 flex flex-wrap items-end justify-between gap-2 border-0 border-b border-solid border-superficie-linea">
+            <div class="flex gap-1" role="tablist" [attr.aria-label]="'admin.catalogo.seccionesCiudad' | translate">
               <button type="button" role="tab" id="pestana-ciudad" aria-controls="panel-ciudad" [attr.aria-selected]="pestana === 'ciudad'" (click)="pestana = 'ciudad'"
                 class="-mb-px cursor-pointer rounded-t-lg border border-solid border-b-0 px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-marca-foco"
                 [ngClass]="pestana === 'ciudad' ? 'border-superficie-linea bg-fondo text-marca-texto' : 'border-transparent bg-transparent text-tinta-suave hover:text-tinta'">
@@ -132,14 +133,12 @@
                 {{ 'admin.catalogo.atracciones' | translate }} ({{ c.atracciones?.length ?? 0 }})
               </button>
             </div>
+              <button type="button" class="btn btn-secundario mb-1 !min-h-9 !px-3 !py-1.5 text-xs" (click)="abrirVistaPrevia(null)">{{ 'admin.catalogo.vp.botonCiudad' | translate }}</button>
+            </div>
 
             @if (pestana === 'ciudad') {
             <section id="panel-ciudad" role="tabpanel" aria-labelledby="pestana-ciudad" class="mb-5 rounded-xl border border-solid border-superficie-linea bg-fondo/70 px-4 py-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="sr-only">{{ 'admin.catalogo.datosCiudad' | translate }}</h3>
-                <button type="button" class="btn btn-secundario min-h-9 px-3 py-1.5 text-xs" (click)="abrirVistaPrevia(null)">{{ 'admin.catalogo.vp.botonCiudad' | translate }}</button>
-              </div>
-              <fieldset class="m-0 mt-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
+              <fieldset class="m-0 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
                 <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.nombre' | translate }}</legend>
                 <label class="flex min-w-0 flex-col gap-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.espanol' | translate }}
                   <input id="ciudad-nombre" class="campo text-sm font-normal text-tinta" [class.campo-faltante]="faltaCiudad(c, 'nombre')" [attr.aria-invalid]="faltaCiudad(c, 'nombre')" [(ngModel)]="c.nombre" maxlength="120" required [disabled]="!esNueva(c)" />

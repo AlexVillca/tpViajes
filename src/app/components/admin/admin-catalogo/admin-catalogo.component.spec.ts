@@ -427,4 +427,39 @@ describe('AdminCatalogoComponent - acordeón de atracciones y pestañas', () => 
     expect(lista.classList).toContain('overflow-y-auto');
     expect(lista.className).toContain('max-h-');
   });
+
+  it('el botón de vista previa de la ciudad está a la altura de las pestañas, a la derecha, en las dos pestañas', () => {
+    const { fixture, componente } = crear();
+    const boton = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Vista previa de la ciudad');
+    expect(boton()).toBeDefined(); // en "Atracciones"
+    expect(boton()!.parentElement!.contains(fixture.nativeElement.querySelector('#pestana-ciudad'))).toBeTrue();
+    componente.pestana = 'ciudad';
+    fixture.detectChanges();
+    expect(boton()).toBeDefined(); // en "Datos de la ciudad"
+  });
+
+  it('si se deja una ciudad nueva sin cargar nada para elegir otra, se descarta', () => {
+    const { fixture, componente } = crear();
+    componente.agregarCiudad();
+    fixture.detectChanges();
+    expect(componente.borrador!.ciudades!.length).toBe(2);
+    componente.ciudadIndice = 0;
+    fixture.detectChanges();
+    expect(componente.borrador!.ciudades!.length).toBe(1);
+    expect(componente.ciudad!.nombre).toBe('Roma');
+    expect(componente.hayCambios).toBeFalse();
+    expect(componente.puedeAgregarCiudad).toBeTrue();
+  });
+
+  it('si la ciudad nueva tiene aunque sea un dato, se mantiene y al guardar avisa lo que falta', () => {
+    const { componente } = crear();
+    componente.agregarCiudad();
+    componente.ciudad!.nombre = 'Milán';
+    componente.ciudadIndice = 0;
+    expect(componente.borrador!.ciudades!.length).toBe(2);
+    expect(componente.borrador!.ciudades![1].nombre).toBe('Milán');
+    componente.guardar();
+    expect(componente.ciudadIndice).toBe(1); // lo lleva a la ciudad con datos faltantes (las coordenadas)
+    expect(componente.pestana).toBe('ciudad');
+  });
 });
