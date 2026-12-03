@@ -136,14 +136,15 @@ export function censurar(texto: string): string {
   return sinSueltas.replace(PALABRA, palabra => (esOfensiva(palabra) ? '****' : palabra));
 }
 
-// Detecta links: http://, www., dominios (.com, .xxx, etc.), acortadores y "punto com"
-const REGEX_URL = new RegExp(
-  '(https?:\\/\\/|ftp:\\/\\/|www\\.|' +
-  '\\b[a-z0-9-]+\\.(com|net|org|ar|io|xyz|xxx|ru|info|link|tv|me|co|cc|site|online|app|dev)\\b|' +
-  '\\b(bit\\.ly|t\\.co|tinyurl\\.com)|' +
-  '\\bpunto\\s+(com|net|org|ar)\\b)',
-  'i'
-);
+// Detecta links: http://, www., acortadores y "punto com" (con mayúsculas o minúsculas).
+const REGEX_URL = /(https?:\/\/|ftp:\/\/|www\.|\b(?:bit\.ly|t\.co|tinyurl\.com)\b|\bpunto\s+(?:com|net|org|ar)\b)/i;
+
+// Dominios escritos sin "www" ("estafa.com", "sitio.com.ar"). La terminación tiene que ir en minúscula, o toda en
+// mayúscula si tiene 3 letras o más ("ESTAFA.COM"): así un punto sin espacio antes de una oración nueva
+// ("Hermoso lugar.Me encantó", "Fuimos en 2019.Tv no había") no se confunde con un link. Las terminaciones que
+// también son palabras (me, co, tv) cuentan solo si después viene una barra ("sitio.me/promo"), porque
+// "estuvo lindo.me encantó" es un comentario normal.
+const REGEX_DOMINIO = /\b[A-Za-z0-9-]+\.(?:com|net|org|ar|io|xyz|xxx|ru|info|link|cc|site|online|app|dev|COM|NET|ORG|XYZ|XXX|INFO|LINK|SITE|ONLINE|APP|DEV)\b|\b[A-Za-z0-9-]+\.(?:me|co|tv)\//;
 
 // Detecta emails: algo@algo.algo
 const REGEX_EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
@@ -153,9 +154,32 @@ const REGEX_EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
 // separador, así que un precio como "10.000.000" no se confunde con un teléfono.
 const REGEX_TELEFONO = /(?<!\d)(?:\d[\s()-]*){8,}(?!\d)/;
 
-// Las fechas con guiones ("12-05-2024", "2024-05-12") tienen 8 dígitos pero no son un teléfono:
-// se sacan del texto antes de buscar el teléfono.
+// Números que juntan 8 dígitos o más pero no son un teléfono. Se sacan del texto antes de buscar el teléfono:
+// - fechas con guiones ("12-05-2024", "2024-05-12");
 const REGEX_FECHA_CON_GUIONES = /\b(?:\d{1,2}-\d{1,2}-\d{2,4}|\d{4}-\d{1,2}-\d{1,2})\b/g;
+// - años seguidos ("temporadas 2018-2019", "en 2018 2019"): solo si van en orden y entran en un siglo;
+const REGEX_ANIOS = /\b(?:1[89]|20)\d\d(?:\s*[-\u2013\u2014\/,]\s*(?:1[89]|20)\d\d|\s+(?:1[89]|20)\d\d)+\b/g;
+// - horarios ("de 0900-1800", "09:00 - 18:00"): cada hora con 4 cifras o con separador ("9.30"), así un
+//   teléfono como "0800-333-1234" no se confunde con un horario;
+const REGEX_HORARIO = /\b(?:(?:[01]\d|2[0-3])[0-5]\d|(?:[01]?\d|2[0-3])[:.h][0-5]\d)\s*[-\u2013\u2014]\s*(?:(?:[01]\d|2[0-3])[0-5]\d|(?:[01]?\d|2[0-3])[:.h][0-5]\d)\b/g;
+// - importes con su moneda ("10 000 000 pesos", "1500 4500 pesos", "$ 1500", "USD 200");
+const REGEX_IMPORTE = /(?:[$\u20ac\u00a3]|\b(?:usd|ars|eur|u\$s|us\$))\s*\d[\d\s.,]*|\d[\d\s.,]*\s*(?:de\s+)?(?:pesos?|d[oó]lares?|euros?|reales?|soles?|yenes?|libras?|usd|ars|eur)\b/gi;
+// - cantidades con su unidad ("10 000 000 habitantes", "2 500 km").
+const REGEX_CANTIDAD = /\d[\d\s.,]*\s*(?:de\s+)?(?:habitantes|personas|visitantes|turistas|km|kil[oó]metros|metros|hect[aá]reas)\b/gi;
+
+/** El texto sin los números que no son teléfonos (ver arriba), para buscar el teléfono en lo que queda. */
+function sinNumerosQueNoSonTelefonos(texto: string): string {
+  return texto
+    .replace(REGEX_FECHA_CON_GUIONES, ' ')
+    .replace(REGEX_ANIOS, tramo => {
+      const anios = (tramo.match(/\d{4}/g) ?? []).map(Number);
+      const enOrden = anios.every((anio, i) => i === 0 || anio >= anios[i - 1]);
+      return enOrden && anios[anios.length - 1] - anios[0] <= 100 ? ' ' : tramo;
+    })
+    .replace(REGEX_HORARIO, ' ')
+    .replace(REGEX_IMPORTE, ' ')
+    .replace(REGEX_CANTIDAD, ' ');
+}
 
 // Caracteres invisibles (ancho cero, guion blando) que alguien puede meter dentro de una palabra
 // para esquivar el filtro: "pu[ancho cero]ta" parece una palabra rota pero se lee igual.
@@ -229,8 +253,8 @@ export function validarComentario(textoOriginal: string): ResultadoModeracion {
   if (texto.length > COMENTARIO_MAX) return { ok: false, code: 'COMMENT_TOO_LONG' };
 
   if (REGEX_EMAIL.test(texto)) return { ok: false, code: 'COMMENT_EMAIL' };
-  if (REGEX_URL.test(texto)) return { ok: false, code: 'COMMENT_URL' };
-  if (REGEX_TELEFONO.test(texto.replace(REGEX_FECHA_CON_GUIONES, ' '))) return { ok: false, code: 'COMMENT_PHONE' };
+  if (REGEX_URL.test(texto) || REGEX_DOMINIO.test(texto)) return { ok: false, code: 'COMMENT_URL' };
+  if (REGEX_TELEFONO.test(sinNumerosQueNoSonTelefonos(texto))) return { ok: false, code: 'COMMENT_PHONE' };
 
   // Se censura una sola vez: sirve para buscar "@usuario" y es el texto que se guarda si todo está bien
   const censurado = censurar(texto);

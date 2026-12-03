@@ -67,7 +67,7 @@ describe('AppComponent - fondo compartido', () => {
       { provide: ClimaService, useValue: { getClima: () => of(null) } },
       { provide: CurrencyService, useValue: { extraerCodigoIso: () => null } },
       { provide: RestCountriesService, useValue: { getInfoPais: () => of(null) } },
-      { provide: ValoracionesService, useValue: { getValoraciones: () => of([]), getTodas: () => of([]) } },
+      { provide: ValoracionesService, useValue: { getValoraciones: () => of([]), getMias: () => of([]) } },
       { provide: ClimaMensualService, useValue: { getClimaMensual: () => of(null) } },
       { provide: ContactoService, useValue: { enviar: () => of(undefined) } }
       ]

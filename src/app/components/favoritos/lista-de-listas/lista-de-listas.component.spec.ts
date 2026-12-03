@@ -26,7 +26,7 @@ describe('ListaDeListasComponent - video decorativo', () => {
         } },
         { provide: PaisesService, useValue: { getPaises: () => of([]) } },
         // "Te puede gustar" (debajo de las listas) pide las valoraciones.
-        { provide: ValoracionesService, useValue: { getTodas: () => of([]) } }
+        { provide: ValoracionesService, useValue: { getMias: () => of([]) } }
       ]
     }).compileComponents();
     router = TestBed.inject(Router);
@@ -76,7 +76,7 @@ describe('ListaDeListasComponent - suscripción a la sesión', () => {
         { provide: IdUsuarioService, useValue: { id$: sesion$ } },
         { provide: UsuariosService, useValue: { obtenerListasFav } },
         { provide: PaisesService, useValue: { getPaises: () => of([]) } },
-        { provide: ValoracionesService, useValue: { getTodas: () => of([]) } }]
+        { provide: ValoracionesService, useValue: { getMias: () => of([]) } }]
     });
     const fixture = TestBed.createComponent(ListaDeListasComponent);
     fixture.detectChanges();

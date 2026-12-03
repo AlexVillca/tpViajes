@@ -20,10 +20,15 @@
       {{ 'comentarios.sinComentarios' | translate }}
     </p>
 
-    <!-- Tu comentario en esta ciudad: va primero, con la opción de editarlo o eliminarlo -->
-    <div *ngIf="!cargando && !errorCarga && miComentario as mio">
+    <!-- Tu comentario en esta ciudad: va primero, con la opción de editarlo o eliminarlo. Normalmente es uno solo;
+         si quedara más de uno (de antes de la regla de uno por ciudad), se muestran todos para poder editarlos o borrarlos. -->
+    <div *ngIf="!cargando && !errorCarga && misComentarios.length > 0">
       <p class="m-0 mb-1 text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'comentarios.tuComentario' | translate }}</p>
-      <ng-container *ngTemplateOutlet="tarjetaTpl; context: { $implicit: mio }"></ng-container>
+      <div class="space-y-3">
+        <ng-container *ngFor="let mio of misComentarios">
+          <ng-container *ngTemplateOutlet="tarjetaTpl; context: { $implicit: mio }"></ng-container>
+        </ng-container>
+      </div>
     </div>
 
     <!-- Comentarios de los demás usuarios -->

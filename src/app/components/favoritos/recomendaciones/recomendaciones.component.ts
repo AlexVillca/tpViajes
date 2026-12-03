@@ -1,11 +1,9 @@
 import { Component, inject, Input, OnChanges, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { take } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
-import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { ValoracionesService } from '../../../core/service/valoraciones.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
@@ -44,7 +42,8 @@ function partesDeTipo(tipo: string, ingles = false): string[] {
  * castillos...): con lo que le gusta se arma un perfil que cuenta cuántas de esas ciudades tienen cada tipo,
  * y cada ciudad candidata se compara con ese perfil con la similitud del coseno (cuánto apuntan para el mismo
  * lado los dos conjuntos de tipos, sin que gane una ciudad solo por tener muchas atracciones).
- * Deja afuera las ciudades que ya guardó o valoró. Todo se calcula en el navegador.
+ * Deja afuera las ciudades que ya guardó o valoró. Todo se calcula en el navegador, con las valoraciones de la
+ * cuenta (GET /mis-valoraciones) y el catálogo.
  */
 @Component({
   selector: 'app-recomendaciones',
@@ -56,7 +55,6 @@ export class RecomendacionesComponent implements OnInit, OnChanges {
   @Input() listas: ListaFav[] = [];
   @Input() paises: Pais[] = [];
 
-  private readonly ids = inject(IdUsuarioService);
   private readonly valoracionesService = inject(ValoracionesService);
   private readonly idioma = inject(IdiomaService);
   private readonly router = inject(Router);
@@ -76,12 +74,10 @@ export class RecomendacionesComponent implements OnInit, OnChanges {
   private tiposEnEspanol = new Map<string, string>();
 
   ngOnInit(): void {
-    this.ids.id$.pipe(take(1)).subscribe(id => {
-      // Sin valoraciones (o si no cargan) igual se recomienda con los favoritos.
-      this.valoracionesService.getTodas().subscribe({
-        next: todas => { this.misValoraciones = todas.filter(v => v.usuarioId === id); this.calcular(); },
-        error: () => { this.misValoraciones = []; this.calcular(); }
-      });
+    // Sin valoraciones (o si no cargan) igual se recomienda con los favoritos.
+    this.valoracionesService.getMias().subscribe({
+      next: mias => { this.misValoraciones = mias; this.calcular(); },
+      error: () => { this.misValoraciones = []; this.calcular(); }
     });
   }
 

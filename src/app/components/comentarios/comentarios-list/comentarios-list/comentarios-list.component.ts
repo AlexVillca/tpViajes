@@ -307,6 +307,11 @@ guardarEdicion(comentario: Comentario): void {
     return this.getComentariosDeCiudadActual().find(c => this.esComentarioPropio(c));
   }
 
+  /** Todos tus comentarios en esta ciudad: normalmente uno, pero si quedara más de uno se muestran todos. */
+  get misComentarios(): Comentario[] {
+    return this.getComentariosDeCiudadActual().filter(c => this.esComentarioPropio(c));
+  }
+
   /** Los comentarios de los demás usuarios: son los que se paginan (el tuyo va aparte, arriba de todo). */
   get otrosComentarios(): Comentario[] {
     return this.getComentariosDeCiudadActual().filter(c => !this.esComentarioPropio(c));

@@ -18,9 +18,9 @@ export class ValoracionesService {
     );
   }
 
-  /** Todas las valoraciones (las usa "Te puede gustar" para encontrar las de la cuenta). */
-  getTodas(): Observable<Valoracion[]> {
-    return this.http.get<Valoracion[]>(this.apiUrl).pipe(
+  /** Las valoraciones de la cuenta de la sesión (las usa "Te puede gustar"). */
+  getMias(): Observable<Valoracion[]> {
+    return this.http.get<Valoracion[]>(`${environment.apiBaseUrl}/mis-valoraciones`).pipe(
       catchError(error => buildHttpError(error, 'mensajes.cargarValoraciones'))
     );
   }

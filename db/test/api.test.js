@@ -351,10 +351,10 @@ describe('comentarios', () => {
     assert.equal(r.cuerpo.usuario, 'anabel');
   });
 
-  test('el comentario tiene que ser un texto de 3 a 1000 caracteres (arreglo de la Fase 2: antes se aceptaba cualquier cosa)', async () => {
+  test('el comentario tiene que ser un texto de 3 a 500 caracteres, como en el formulario (arreglo de la Fase 2; el máximo bajó de 1000 a 500 en la revisión del 02/12/2026)', async () => {
     const casos = [
-      [{ mensaje: '  a  ' }, 'El comentario tiene que tener entre 3 y 1000 caracteres.'],
-      [{ mensaje: 'x'.repeat(1001) }, 'El comentario tiene que tener entre 3 y 1000 caracteres.'],
+      [{ mensaje: '  a  ' }, 'El comentario tiene que tener entre 3 y 500 caracteres.'],
+      [{ mensaje: 'x'.repeat(501) }, 'El comentario tiene que tener entre 3 y 500 caracteres.'],
       [{ mensaje: 12345 }, 'El comentario tiene que ser un texto.'],
       [{ mensaje: ['a', 'b', 'c'] }, 'El comentario tiene que ser un texto.'],
       [{ mensaje: 'Hola', ciudad: 'x'.repeat(161) }, 'La ciudad o el país no son válidos.'],
@@ -435,6 +435,17 @@ describe('comentarios', () => {
   test('un usuario solo puede dejar un comentario por ciudad: el segundo en la misma ciudad responde 409', async () => {
     const cuerpo = { mensaje: 'Primera visita', ciudad: 'Córdoba', paisId: 'ar' };
     assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo })).status, 201);
+    const segundo = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { ...cuerpo, mensaje: 'Otro comentario distinto' } });
+    assert.equal(segundo.status, 409);
+    assert.equal(segundo.cuerpo.code, 'COMMENT_ONE_PER_CITY');
+    assert.equal(base.tablas.comentarios.length, 1);
+  });
+
+  test('con dos pedidos a la vez, el índice único de la base deja guardar uno solo (revisión del 02/12/2026)', async () => {
+    const cuerpo = { mensaje: 'Primera visita', ciudad: 'Córdoba', paisId: 'ar' };
+    assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo })).status, 201);
+    // El segundo pedido pasa el control "ya comentó" antes de que el primero guarde: lo frena el índice único.
+    simularCarrera(/^SELECT 1 FROM comentarios WHERE usuario_id/);
     const segundo = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { ...cuerpo, mensaje: 'Otro comentario distinto' } });
     assert.equal(segundo.status, 409);
     assert.equal(segundo.cuerpo.code, 'COMMENT_ONE_PER_CITY');
@@ -558,6 +569,17 @@ describe('valoraciones', () => {
     assert.equal(r.status, 409);
     assert.deepEqual(r.cuerpo, { error: 'Ya valoraste esta ciudad.', id: existente.id });
     assert.equal(base.tablas.valoraciones.length, 1);
+  });
+
+  test('GET /mis-valoraciones pide sesión y devuelve solo las de la cuenta (revisión del 02/12/2026)', async () => {
+    base.agregarValoracion({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, puntaje: 5 });
+    base.agregarValoracion({ paisId: 'es', ciudad: 'Madrid', usuario: ana, puntaje: 3 });
+    base.agregarValoracion({ paisId: 'ar', ciudad: 'Córdoba', usuario: beto, puntaje: 1 });
+    assert.equal((await pedir('GET', '/mis-valoraciones')).status, 401);
+    const r = await pedir('GET', '/mis-valoraciones', { token: tokenDe(ana) });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.map(v => v.puntaje).sort(), [3, 5]);
+    assert.ok(r.cuerpo.every(v => v.usuarioId === ana.id));
   });
 
   test('cada uno cambia solo su valoración', async () => {

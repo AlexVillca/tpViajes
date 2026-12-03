@@ -71,6 +71,7 @@ export class MiMapaComponent implements OnInit, OnDestroy {
   guardando = new Set<string>();
 
   private mapa?: L.Map;
+  private temporizador?: ReturnType<typeof setTimeout>;
   private capaContornos?: L.GeoJSON<PropiedadesPais>;
   private capaPuntos?: L.LayerGroup;
   private porCodigo = new Map<string, PaisDelMapa>();
@@ -80,7 +81,7 @@ export class MiMapaComponent implements OnInit, OnDestroy {
       this.paisesService.getPaises(),
       this.misPaises.getMisPaises(),
       this.http.get<FeatureCollection<Geometry, PropiedadesPais>>('assets/mapa/paises.json')
-    ]).subscribe({
+    ]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ([catalogo, marcados, contornos]) => {
         const conContorno = new Set(contornos.features.map(f => f.properties.c).filter(Boolean));
         for (const pais of catalogo) {
@@ -91,8 +92,9 @@ export class MiMapaComponent implements OnInit, OnDestroy {
         this.ordenarLista();
         marcados.forEach(m => this.estados.set(m.codigo, m.estado));
         this.cargando = false;
-        // El contenedor del mapa aparece cuando termina de cargar: se arma en el próximo ciclo.
-        setTimeout(() => this.crearMapa(contornos));
+        // El contenedor del mapa aparece cuando termina de cargar: se arma en el próximo ciclo (y no se arma si
+        // la persona ya se fue de la página).
+        this.temporizador = setTimeout(() => this.crearMapa(contornos));
       },
       error: (e: Error) => { this.cargando = false; this.error = e.message; }
     });
@@ -105,6 +107,7 @@ export class MiMapaComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.temporizador);
     this.mapa?.remove();
   }
 
