@@ -99,10 +99,25 @@ function parseJson(v, fallback = null) {
   try { return JSON.parse(v); } catch { return fallback; }
 }
 
-// bcrypt solo usa los primeros 72 bytes; el front pide entre 8 y 20 caracteres.
-function validarPassword(password) {
+// Contraseñas muy comunes que se rechazan aunque tengan el largo (en minúscula y sin tildes). Es la misma lista
+// que usa el formulario (src/app/validators/credenciales.validator.ts): el servidor no depende del front.
+const CONTRASENAS_COMUNES = new Set([
+  '12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123',
+  'password', 'password1', 'password123', 'qwertyui', 'qwerty123', 'qwertyuiop', 'abcdefgh', 'abcd1234',
+  'contrasena', 'contrasena1', 'contrasena123', 'iloveyou', 'admin123', 'administrador'
+]);
+const sinTildes = (texto) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// bcrypt solo usa los primeros 72 bytes; el front pide entre 8 y 20 caracteres. Además se rechazan las contraseñas
+// triviales: el mismo carácter repetido (también ocho espacios), una de las más comunes o igual al usuario.
+function validarPassword(password, username = '') {
   if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
     return 'La contraseña debe tener al menos 8 caracteres.';
+  }
+  const limpia = sinTildes(password).toLowerCase();
+  const igualAlUsuario = typeof username === 'string' && username.trim() !== '' && username.trim().toLowerCase() === password.trim().toLowerCase();
+  if (password.trim() === '' || new Set([...password]).size === 1 || CONTRASENAS_COMUNES.has(limpia) || igualAlUsuario) {
+    return 'La contraseña es demasiado fácil de adivinar.';
   }
   return null;
 }
@@ -131,6 +146,10 @@ function limpiarListasFavs(listas) {
   return limpias;
 }
 
+// Además del largo y la arroba, frena los nombres con trucos (las mismas reglas que el formulario):
+// - caracteres invisibles, de control o que cambian el sentido de lectura (ancho cero, RTL, NUL...);
+// - marcas combinadas apiladas (texto "Zalgo") y espacios dobles;
+// - letras de dos alfabetos mezcladas: "аdmin" con una "а" cirílica se ve igual que "admin".
 function validarUsername(username) {
   if (typeof username !== 'string' || username.trim().length < 4 || username.trim().length > 20) {
     return 'El nombre de usuario debe tener entre 4 y 20 caracteres.';
@@ -138,6 +157,12 @@ function validarUsername(username) {
   if (username.includes('@')) {
     return 'El nombre de usuario no puede contener "@".';
   }
+  const nombre = username.trim();
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(nombre) || /\p{M}{2,}/u.test(nombre) || /\s{2,}/.test(nombre)) {
+    return 'El nombre de usuario tiene caracteres no permitidos.';
+  }
+  const alfabetos = ['Latin', 'Cyrillic', 'Greek'].filter(alfabeto => new RegExp(`\\p{Script=${alfabeto}}`, 'u').test(nombre));
+  if (alfabetos.length > 1) return 'El nombre de usuario no puede mezclar letras de distintos alfabetos.';
   return null;
 }
 
@@ -159,6 +184,17 @@ function validarMensaje(mensaje) {
 
 // La ciudad y el país de un comentario o una valoración: textos que entran en sus columnas de la base.
 const ciudadYPaisValidos = (ciudad, paisId) => textoCorto(ciudad, 160) && textoCorto(paisId, 36);
+
+/** true si la ciudad es del catálogo: el país existe, está visible y tiene una ciudad con ese nombre. */
+async function ciudadDelCatalogo(paisId, ciudad) {
+  const [paises] = await pool.query('SELECT * FROM paises WHERE id = ? LIMIT 1', [paisId]);
+  const pais = paises[0];
+  return !!pais && !!Number(pais.visible) && (parseJson(pais.ciudades, []) || []).some(c => c.nombre === ciudad);
+}
+
+/** Tope de publicaciones (comentarios, ediciones y valoraciones) por cuenta y por hora. */
+const frenarPublicaciones = (req, res) => frenarSiPasa(res, `publicaciones:cuenta:${req.usuario.id}`,
+  LIMITES.publicacionesPorCuenta, LIMITES.ventanaPublicacionesMs, 'Publicaste mucho en poco tiempo. Probá de nuevo más tarde.');
 
 // Los filtros que llegan por la URL (?ciudad=...) tienen que ser un texto: con ?ciudad=a&ciudad=b llegaría una lista.
 const filtroValido = (valor) => valor === undefined || typeof valor === 'string';
@@ -313,6 +349,15 @@ const VENTANA_MS = 15 * 60 * 1000;
 // Contacto: hasta cinco mensajes por hora desde la misma IP.
 const MAX_MENSAJES = 5;
 const VENTANA_MENSAJES_MS = 60 * 60 * 1000;
+
+// Topes contra el abuso, con los mismos contadores de la tabla limites. Están juntos en un objeto para que los tests
+// puedan subirlos: varios registran muchas cuentas o publican mucho desde la misma IP.
+const LIMITES = {
+  registrosPorIp: 5, ventanaRegistrosMs: 60 * 60 * 1000,             // cuentas nuevas por IP y por hora
+  partidasPorIp: 30, ventanaPartidasMs: 10 * 60 * 1000,              // partidas del juego por IP cada 10 minutos
+  publicacionesPorCuenta: 60, ventanaPublicacionesMs: 60 * 60 * 1000, // comentarios y valoraciones por cuenta y por hora
+  climaPorIp: 30, ventanaClimaMs: 10 * 60 * 1000                     // cálculos nuevos del clima por IP cada 10 minutos
+};
 const HASH_DE_RELLENO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), SALT_ROUNDS);
 
 /** Resumen corto de un texto: sirve para comparar sin guardar el texto (y con largo fijo). */
@@ -355,6 +400,15 @@ async function leerContador(clave) {
  * Suma uno al contador y devuelve cómo quedó; si ya había vencido, vuelve a empezar en 1. La suma la hace
  * la base en una sola operación, así que aunque lleguen muchos pedidos a la vez ninguno se pierde.
  */
+/** Suma un intento al contador y, si pasó el tope, responde 429 con la espera. Devuelve true si frenó el pedido. */
+async function frenarSiPasa(res, clave, tope, ventanaMs, mensaje) {
+  const contador = await sumarAlContador(clave, null, tope, ventanaMs);
+  if (contador.cantidad <= tope) return false;
+  res.set('Retry-After', String(segundosDeBloqueo(contador)));
+  res.status(429).json({ error: mensaje });
+  return true;
+}
+
 async function sumarAlContador(clave, cuentaId, tope, ventanaMs) {
   const ahora = new Date();
   const vence = new Date(ahora.getTime() + ventanaMs);
@@ -377,6 +431,10 @@ const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(
 // Acepta email o nombre de usuario en "usuario". Se mantiene "email" por compatibilidad.
 app.post('/login', h(async (req, res) => {
   const { usuario, email, password } = req.body || {};
+  // Cada dato tiene que ser un texto: con {"email": ["ana@mail.com"]} la lista se convertía en su contenido.
+  if ((usuario !== undefined && typeof usuario !== 'string') || (email !== undefined && typeof email !== 'string') || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Usuario y contraseña son requeridos.' });
+  }
   const identificador = usuario || email;
 
   if (!identificador || !password) {
@@ -404,7 +462,7 @@ app.post('/login', h(async (req, res) => {
 
   // Si la cuenta no existe se compara igual contra un hash cualquiera, para que la demora
   // no delate qué cuentas existen. Mismo 401 para los dos casos.
-  const passwordValida = bcrypt.compareSync(String(password), encontrado?.password || HASH_DE_RELLENO);
+  const passwordValida = await bcrypt.compare(password, encontrado?.password || HASH_DE_RELLENO);
   if (!encontrado || !passwordValida) {
     await sumarAlContador(deLaCuenta, cuentaId, MAX_FALLOS_CUENTA, VENTANA_MS);
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
@@ -518,16 +576,20 @@ app.post('/usuarios', h(async (req, res) => {
   if (!emailValido(email)) {
     return res.status(400).json({ error: 'El email no es válido.' });
   }
-  const errorPassword = validarPassword(password);
+  const errorPassword = validarPassword(password, username);
   if (errorPassword) return res.status(400).json({ error: errorPassword });
   const listas = listasFavs === undefined ? [] : limpiarListasFavs(listasFavs);
   if (!listas) return res.status(400).json({ error: 'Las listas de favoritos no tienen el formato esperado.' });
+  // Contra el abuso: cinco cuentas por hora desde la misma conexión. Se cuenta después de validar los datos (un
+  // pedido mal armado no gasta cupo) y antes de cifrar la contraseña, que es lo que más trabajo le da al servidor.
+  if (await frenarSiPasa(res, `registro:ip:${claveDeIp(req.ip)}`, LIMITES.registrosPorIp, LIMITES.ventanaRegistrosMs,
+    'Se crearon muchas cuentas desde esta conexión. Probá de nuevo más tarde.')) return;
   if (await datoEnUso('username', username)) return res.status(409).json({ error: 'El nombre de usuario ya está en uso.', campo: 'username' });
   if (await datoEnUso('email', email)) return res.status(409).json({ error: 'El email ya está en uso.', campo: 'email' });
 
   // Siempre se hashea acá: no se acepta un hash armado por el cliente.
   const id = nuevoId();
-  const hash = bcrypt.hashSync(password, SALT_ROUNDS);
+  const hash = await bcrypt.hash(password, SALT_ROUNDS);
   try {
     await pool.query(
       'INSERT INTO usuarios (id, username, email, password, mejor_puntaje, listas_favs) VALUES (?, ?, ?, ?, 0, ?)',
@@ -567,16 +629,16 @@ app.patch('/usuarios/:id', requiereAuth, h(async (req, res) => {
     return res.status(400).json({ error: 'El puntaje se guarda jugando: no se puede cambiar a mano.' });
   }
   if (body.password !== undefined) {
-    const errorPassword = validarPassword(body.password);
+    const errorPassword = validarPassword(body.password, usuario.username);
     if (errorPassword) return res.status(400).json({ error: errorPassword });
     // Para cambiar la contraseña hay que acreditar la actual (aunque la sesión sea válida).
     const actual = typeof body.currentPassword === 'string' ? body.currentPassword : '';
     // 400 y no 401: la sesión sigue siendo válida, solo está mal el dato. Con 401 el front
     // entendería "sesión vencida" y cerraría la sesión sin mostrar el aviso.
-    if (!bcrypt.compareSync(actual, usuario.password || HASH_DE_RELLENO)) {
+    if (!(await bcrypt.compare(actual, usuario.password || HASH_DE_RELLENO))) {
       return res.status(400).json({ error: 'La contraseña actual no es correcta.', campo: 'currentPassword' });
     }
-    cambios.password = bcrypt.hashSync(body.password, SALT_ROUNDS);
+    cambios.password = await bcrypt.hash(body.password, SALT_ROUNDS);
   }
 
   if (Object.keys(cambios).length > 0) {
@@ -609,14 +671,48 @@ function sesionOpcional(req) {
   try { return jwt.verify(token, JWT_SECRET); } catch { return null; }
 }
 
-/** Borra las partidas abandonadas y, si igual hay demasiadas, las más viejas. */
+/** Borra las partidas abandonadas y, si igual hay demasiadas, las que hace más tiempo que no se usan. */
 function limpiarPartidas(ahora = Date.now()) {
   for (const [id, partida] of partidas) {
     if (partida.usada + VIDA_PARTIDA_MS <= ahora) partidas.delete(id);
   }
-  for (const id of partidas.keys()) {
+  if (partidas.size < MAX_PARTIDAS) return;
+  // Se van primero las menos usadas: la de alguien que está jugando se usó hace poco y queda.
+  for (const [id] of [...partidas].sort((a, b) => a[1].usada - b[1].usada)) {
     if (partidas.size < MAX_PARTIDAS) break;
     partidas.delete(id);
+  }
+}
+
+// ---------- 12. Banderas sin el código del país ----------
+// La dirección de cada bandera dice qué país es (".../w320/de.png"): mandada así, la respuesta se veía en el
+// navegador. El servidor baja cada bandera una vez, la guarda en memoria y la manda embebida ("data:image/...").
+const banderasEmbebidas = new Map();
+const MAX_BYTES_BANDERA = 300 * 1024;
+
+async function bajarBandera(url) {
+  const respuesta = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const tipo = (respuesta.headers.get('content-type') || '').split(';')[0].trim();
+  if (!respuesta.ok || !tipo.startsWith('image/')) throw new Error(`la bandera respondió ${respuesta.status} (${tipo || 'sin tipo'})`);
+  const bytes = Buffer.from(await respuesta.arrayBuffer());
+  if (bytes.length > MAX_BYTES_BANDERA) throw new Error('la bandera es demasiado grande');
+  return `data:${tipo};base64,${bytes.toString('base64')}`;
+}
+
+// Lo que el servidor baja de afuera pasa por acá: los tests lo reemplazan para no depender de la red.
+const descargas = { bandera: bajarBandera, restCountries: pedirRestCountries };
+
+/** La bandera embebida (de memoria, o bajándola una vez). Si no se puede bajar, queda la dirección original. */
+async function banderaEmbebida(url) {
+  if (!banderasEmbebidas.has(url)) {
+    // La promesa se guarda enseguida: dos partidas a la vez con la misma bandera la bajan una sola vez.
+    banderasEmbebidas.set(url, descargas.bandera(url).catch(error => { banderasEmbebidas.delete(url); throw error; }));
+  }
+  try {
+    return await banderasEmbebidas.get(url);
+  } catch (error) {
+    console.error(`No se pudo bajar la bandera ${url}:`, error.message);
+    return url;
   }
 }
 
@@ -638,7 +734,7 @@ async function nuevaPregunta() {
   const correcta = opciones[crypto.randomInt(opciones.length)];
   return {
     correcta: correcta.id,
-    bandera: correcta.bandera,
+    bandera: await banderaEmbebida(correcta.bandera),
     opciones: opciones.map(p => ({ id: p.id, nombre: p.nombre, en: parseJson(p.en)?.nombre ? { nombre: parseJson(p.en).nombre } : null })),
     errores: 0
   };
@@ -659,6 +755,10 @@ const preguntaPublica = (pregunta) => pregunta && { bandera: pregunta.bandera, o
 
 // Empieza una partida. Se puede jugar sin sesión; con sesión, los récords quedan en la cuenta.
 app.post('/juego/partidas', h(async (req, res) => {
+  // Contra el abuso: 30 partidas cada 10 minutos desde la misma conexión. Antes se podían crear miles en segundos y
+  // desalojaban las partidas de los jugadores de verdad.
+  if (await frenarSiPasa(res, `partidas:ip:${claveDeIp(req.ip)}`, LIMITES.partidasPorIp, LIMITES.ventanaPartidasMs,
+    'Empezaste muchas partidas seguidas. Esperá unos minutos.')) return;
   limpiarPartidas();
   const pregunta = await nuevaPregunta();
   if (!pregunta) return res.status(503).json({ error: 'No hay suficientes países con bandera para jugar.' });
@@ -806,6 +906,9 @@ app.post('/comentarios', requiereAuth, h(async (req, res) => {
   if (!ciudadYPaisValidos(ciudad, paisId)) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
   const errorMensaje = validarMensaje(mensaje);
   if (errorMensaje) return res.status(400).json({ error: errorMensaje });
+  // Antes solo se revisaba el formato: se podía comentar en un país o una ciudad que no existen.
+  if (!(await ciudadDelCatalogo(paisId, ciudad))) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
+  if (await frenarPublicaciones(req, res)) return;
 
   // Filtro de moderación (db/moderacion.js). Devuelve el texto ya limpio y censurado, o el motivo del rechazo.
   const moderado = moderarMensaje(mensaje, MAX_COMENTARIO);
@@ -873,6 +976,7 @@ app.patch('/comentarios/:id', requiereAuth, h(async (req, res) => {
   if (mensaje === undefined) return res.status(400).json({ error: 'Falta el mensaje.' });
   const errorMensaje = validarMensaje(mensaje);
   if (errorMensaje) return res.status(400).json({ error: errorMensaje });
+  if (await frenarPublicaciones(req, res)) return;
 
   const moderado = moderarMensaje(mensaje, MAX_COMENTARIO);
   if (!moderado.ok) return errorComentario(res, 400, moderado.code);
@@ -933,6 +1037,8 @@ app.post('/valoraciones', requiereAuth, h(async (req, res) => {
     return res.status(400).json({ error: 'Falta la ciudad o el país.' });
   }
   if (!ciudadYPaisValidos(ciudad, paisId)) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
+  if (!(await ciudadDelCatalogo(paisId, ciudad))) return res.status(400).json({ error: 'La ciudad o el país no son válidos.' });
+  if (await frenarPublicaciones(req, res)) return;
   const buscarExistente = async () => (await pool.query(
     'SELECT id FROM valoraciones WHERE ciudad = ? AND pais_id = ? AND usuario_id = ? LIMIT 1',
     [ciudad, paisId, req.usuario.id]
@@ -1031,32 +1137,56 @@ const textoCompleto = (valor) => typeof valor === 'string' && valor.trim() !== '
 // Con "anteriores" (las ciudades que ya estaban guardadas) también exige que lo NUEVO venga completo:
 // una ciudad nueva necesita sus coordenadas y una atracción nueva, descripción, tipo, imagen y coordenadas.
 // Lo que ya existía no se obliga a completar, para no impedir guardar un país con datos viejos incompletos.
+/** Un nombre para comparar: sin tildes, sin mayúsculas y sin espacios en los costados ("Córdoba" = "cordoba"). */
+const claveNombre = (texto) => sinTildes(String(texto ?? '')).toLowerCase().trim();
+
+/** Las claves que aparecen más de una vez en una lista de nombres. */
+function nombresRepetidos(nombres) {
+  const vistos = new Set();
+  const repetidos = new Set();
+  for (const nombre of nombres) {
+    const clave = claveNombre(nombre);
+    if (vistos.has(clave)) repetidos.add(clave);
+    vistos.add(clave);
+  }
+  return repetidos;
+}
+
 function validarCiudades(ciudades, anteriores) {
   if (!Array.isArray(ciudades) || ciudades.length > 60) return 'Las ciudades tienen que ser una lista (máximo 60).';
   const controlaNuevas = Array.isArray(anteriores);
   const previas = new Map((controlaNuevas ? anteriores : []).map(c => [c.nombre, c]));
+  // Si el catálogo ya tenía un repetido, no se impide guardar el país por eso: solo se frenan los nuevos.
+  const ciudadesRepetidasAntes = nombresRepetidos((controlaNuevas ? anteriores : []).map(c => c?.nombre));
   const camposCiudad = ['nombre', 'consejos', 'actividades', 'comentarios'];
   const camposAtraccion = ['nombre', 'descripcion', 'horario', 'tipo', 'ubicacion'];
   const nombres = new Set();
   for (const ciudad of ciudades) {
     if (!ciudad || typeof ciudad !== 'object') return 'Hay una ciudad vacía.';
     if (typeof ciudad.nombre !== 'string' || !ciudad.nombre.trim() || ciudad.nombre.length > 120) return 'Cada ciudad necesita un nombre (hasta 120 caracteres).';
-    if (nombres.has(ciudad.nombre)) return `La ciudad "${ciudad.nombre}" está repetida.`;
-    nombres.add(ciudad.nombre);
+    const claveCiudad = claveNombre(ciudad.nombre);
+    if (nombres.has(claveCiudad) && !ciudadesRepetidasAntes.has(claveCiudad)) return `La ciudad "${ciudad.nombre}" está repetida.`;
+    nombres.add(claveCiudad);
     if (!['consejos', 'actividades', 'comentarios'].every(c => textoOpcional(ciudad[c], 3000))) return `Un texto de ${ciudad.nombre} es demasiado largo.`;
     if (!urlSegura(ciudad.infoWikipedia)) return `El link de Wikipedia de ${ciudad.nombre} no es válido.`;
     if (!enValido(ciudad.en, camposCiudad, 3000)) return `La traducción de ${ciudad.nombre} no tiene el formato esperado.`;
     // El centro de la ciudad (solo lo usa el panel): si viene tiene que ser válido, y en una ciudad nueva es obligatorio.
     const previa = previas.get(ciudad.nombre);
     const ciudadNueva = controlaNuevas && !previa;
+    if (ciudadNueva && ciudad.nombre !== ciudad.nombre.trim()) return `El nombre de la ciudad "${ciudad.nombre.trim()}" no puede empezar ni terminar con espacios.`;
     const hayCentro = ciudad.latitud != null || ciudad.longitud != null;
     if ((hayCentro || ciudadNueva) && !coordenadasUsables(ciudad.latitud, ciudad.longitud)) {
       return `Las coordenadas de la ciudad "${ciudad.nombre}" no son válidas: completá la latitud (-90 a 90) y la longitud (-180 a 180).`;
     }
     const atracciones = ciudad.atracciones ?? [];
     if (!Array.isArray(atracciones) || atracciones.length > 30) return `Las atracciones de ${ciudad.nombre} tienen que ser una lista (máximo 30).`;
+    const atraccionesRepetidasAntes = nombresRepetidos((previa?.atracciones ?? []).map(p => p?.nombre));
+    const nombresAtracciones = new Set();
     for (const a of atracciones) {
       if (!a || typeof a.nombre !== 'string' || !a.nombre.trim() || a.nombre.length > 160) return `Cada atracción de ${ciudad.nombre} necesita un nombre.`;
+      const claveAtraccion = claveNombre(a.nombre);
+      if (nombresAtracciones.has(claveAtraccion) && !atraccionesRepetidasAntes.has(claveAtraccion)) return `La atracción "${a.nombre}" está repetida en ${ciudad.nombre}.`;
+      nombresAtracciones.add(claveAtraccion);
       if (!['descripcion'].every(c => textoOpcional(a[c], 3000)) || !['horario', 'tipo'].every(c => textoOpcional(a[c], 300))) return `Un texto de "${a.nombre}" es demasiado largo.`;
       // Los textos de relleno que quedaron de la carga inicial ("url_imagen_x.jpg", "No disponible")
       // no son links: se descartan en vez de rechazar todo el país.
@@ -1077,6 +1207,7 @@ function validarCiudades(ciudades, anteriores) {
       }
       // Una atracción nueva (su nombre no estaba en esa ciudad) tiene que venir completa.
       const nueva = controlaNuevas && !(previa?.atracciones ?? []).some(p => p.nombre === a.nombre);
+      if (nueva && a.nombre !== a.nombre.trim()) return `El nombre de la atracción "${a.nombre.trim()}" no puede empezar ni terminar con espacios.`;
       if (nueva) {
         if (!textoCompleto(a.descripcion)) return `La atracción "${a.nombre}" necesita una descripción.`;
         if (!textoCompleto(a.tipo)) return `La atracción "${a.nombre}" necesita un tipo.`;
@@ -1385,13 +1516,14 @@ function limpiarDias(dias) {
 
 const viajePublico = (f) => ({ id: f.id, nombre: f.nombre, dias: parseJson(f.dias, []), actualizado: f.updated_at });
 
-/** El viaje del pedido, si existe y es de la cuenta de la sesión. Si no, responde 404 o 403 y devuelve null. */
+/**
+ * El viaje del pedido, si es de la cuenta de la sesión. Si no, responde 404 y devuelve null: un viaje de otra cuenta
+ * responde igual que uno que no existe, así no se confirma que ese id existe.
+ */
 async function viajePropio(req, res) {
-  const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ?', [req.params.id]);
-  const viaje = filas[0];
-  if (!viaje) { res.status(404).json({ error: 'Viaje no encontrado.' }); return null; }
-  if (!mismoId(viaje.usuario_id, req.usuario.id)) { res.status(403).json({ error: 'Solo podés ver y cambiar tus propios viajes.' }); return null; }
-  return viaje;
+  const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ? AND usuario_id = ?', [req.params.id, req.usuario.id]);
+  if (!filas[0]) { res.status(404).json({ error: 'Viaje no encontrado.' }); return null; }
+  return filas[0];
 }
 
 app.get('/viajes', requiereAuth, h(async (req, res) => {
@@ -1403,16 +1535,32 @@ app.get('/viajes', requiereAuth, h(async (req, res) => {
 app.post('/viajes', requiereAuth, h(async (req, res) => {
   const { nombre } = req.body || {};
   if (!textoCorto(nombre, 80)) return res.status(400).json({ error: ERROR_NOMBRE_VIAJE });
-  const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM viajes WHERE usuario_id = ?', [req.usuario.id]);
-  if (Number(n) >= MAX_VIAJES) return res.status(400).json({ error: `Podés tener hasta ${MAX_VIAJES} viajes.` });
   const id = nuevoId();
+  // El tope se controla dentro de una transacción que bloquea la fila de la cuenta (FOR UPDATE): si llegan muchos
+  // pedidos a la vez, esperan su turno y el conteo nunca se pasa. Antes se contaba y después se insertaba, y con
+  // 40 pedidos simultáneos se creaban 23 o 24 viajes.
+  const conexion = await pool.getConnection();
   try {
-    await pool.query('INSERT INTO viajes (id, usuario_id, nombre, dias) VALUES (?, ?, ?, ?)',
+    await conexion.beginTransaction();
+    const [cuenta] = await conexion.query('SELECT id FROM usuarios WHERE id = ? FOR UPDATE', [req.usuario.id]);
+    if (!cuenta.length) {
+      // La cuenta se borró, pero su sesión todavía era válida.
+      await conexion.rollback();
+      return res.status(401).json({ error: 'La cuenta ya no existe.' });
+    }
+    const [[{ n }]] = await conexion.query('SELECT COUNT(*) AS n FROM viajes WHERE usuario_id = ?', [req.usuario.id]);
+    if (Number(n) >= MAX_VIAJES) {
+      await conexion.rollback();
+      return res.status(400).json({ error: `Podés tener hasta ${MAX_VIAJES} viajes.` });
+    }
+    await conexion.query('INSERT INTO viajes (id, usuario_id, nombre, dias) VALUES (?, ?, ?, ?)',
       [id, req.usuario.id, nombre.trim(), JSON.stringify([{ atracciones: [] }])]);
+    await conexion.commit();
   } catch (error) {
-    // La cuenta se borró, pero su sesión todavía era válida.
-    if (error?.code === 'ER_NO_REFERENCED_ROW_2') return res.status(401).json({ error: 'La cuenta ya no existe.' });
+    await conexion.rollback().catch(() => undefined);
     throw error;
+  } finally {
+    conexion.release();
   }
   const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ?', [id]);
   return res.status(201).json(viajePublico(filas[0]));
@@ -1494,6 +1642,10 @@ const URL_ARCHIVO_CLIMA = 'https://archive-api.open-meteo.com/v1/archive';
 const URL_BUSCADOR_LUGARES = 'https://geocoding-api.open-meteo.com/v1/search';
 // Si llegan dos pedidos de la misma ciudad mientras se calcula, los dos esperan el mismo cálculo.
 const calculandoClima = new Map();
+// Si el cálculo falla, esa ciudad no se vuelve a pedir afuera durante 10 minutos: si no, cada visita volvía a llamar
+// al servicio externo y se podía gastar su cuota.
+const fallasClima = new Map();
+const ESPERA_TRAS_FALLA_MS = 10 * 60 * 1000;
 
 const promedio = (valores) => (valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null);
 const conDecimal = (valor) => (valor === null ? null : Math.round(valor * 10) / 10);
@@ -1573,14 +1725,83 @@ app.get('/clima-mensual', h(async (req, res) => {
   if (!datosCiudad) return res.status(404).json({ error: 'Esa ciudad no está en el catálogo.' });
 
   const clave = `${pais.id}|${datosCiudad.nombre}`;
+  const errorClima = 'No se pudo calcular el clima de la ciudad. Probá de nuevo más tarde.';
+  if ((fallasClima.get(clave) ?? 0) > Date.now()) return res.status(502).json({ error: errorClima });
   if (!calculandoClima.has(clave)) {
+    // Contra el abuso: 30 cálculos nuevos cada 10 minutos por conexión (leer lo ya guardado no cuenta).
+    if (await frenarSiPasa(res, `clima:ip:${claveDeIp(req.ip)}`, LIMITES.climaPorIp, LIMITES.ventanaClimaMs,
+      'Pediste el clima de muchas ciudades seguidas. Esperá unos minutos.')) return;
     calculandoClima.set(clave, calcularClima(pais, datosCiudad).finally(() => calculandoClima.delete(clave)));
   }
   try {
     return res.json(await calculandoClima.get(clave));
   } catch (error) {
     console.error(`No se pudo calcular el clima de ${clave}:`, error.message);
-    return res.status(502).json({ error: 'No se pudo calcular el clima de la ciudad. Probá de nuevo más tarde.' });
+    fallasClima.set(clave, Date.now() + ESPERA_TRAS_FALLA_MS);
+    return res.status(502).json({ error: errorClima });
+  }
+}));
+
+// ---------- Datos verificados del país (REST Countries) ----------
+// La clave de REST Countries queda solo en el servidor (variable RESTCOUNTRIES_KEY del .env): en el front la veía
+// cualquiera en el navegador. El servidor pide los datos solo para los países del catálogo, con sus limítrofes, y
+// los guarda un día en memoria; si falla, no vuelve a pedir ese país durante 10 minutos.
+const URL_REST_COUNTRIES = 'https://api.restcountries.com/countries/v5';
+const CAMPOS_PAIS = [
+  'flag.url_png', 'flag.description', 'capitals.name', 'population', 'region', 'subregion', 'area.kilometers',
+  'languages.name', 'currencies.name', 'timezones', 'borders', 'cars.driving_side', 'calling_codes', 'tlds',
+  'units.measurement_system', 'date.start_of_week', 'memberships.schengen', 'memberships.eurozone', 'memberships.eu'
+].join(',');
+const VIDA_INFO_PAIS_MS = 24 * 60 * 60 * 1000;
+const infoPaises = new Map();
+
+/** Un pedido a REST Countries con la clave del servidor. Devuelve el primer objeto de la respuesta. */
+async function pedirRestCountries(ruta) {
+  const respuesta = await fetch(`${URL_REST_COUNTRIES}${ruta}`, {
+    headers: { Authorization: `Bearer ${process.env.RESTCOUNTRIES_KEY}` },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!respuesta.ok) throw new Error(`REST Countries respondió ${respuesta.status}`);
+  const json = await respuesta.json();
+  const objeto = json?.data?.objects?.[0];
+  if (json?.success === false || !objeto) throw new Error('REST Countries no devolvió el país');
+  return objeto;
+}
+
+/** Los datos de un país y los nombres de sus limítrofes en español e inglés. */
+async function buscarInfoPais(codigo) {
+  const pais = await descargas.restCountries(`/codes.alpha_2/${codigo}?response_fields=${CAMPOS_PAIS}`);
+  const codigos = (Array.isArray(pais.borders) ? pais.borders : []).filter(c => /^[A-Z]{3}$/.test(c)).slice(0, 20);
+  const limitrofes = await Promise.all(codigos.map(async (c) => {
+    try {
+      const l = await descargas.restCountries(`/codes.alpha_3/${c}?response_fields=names.common,names.translations.spa.common`);
+      return { codigo: c, es: l.names?.translations?.spa?.common ?? l.names?.common ?? c, en: l.names?.common ?? c };
+    } catch {
+      return { codigo: c, es: c, en: c };
+    }
+  }));
+  return { pais, limitrofes };
+}
+
+app.get('/info-pais/:codigo', h(async (req, res) => {
+  const codigo = codigoDe(req.params.codigo);
+  if (!/^[A-Z]{2}$/.test(codigo)) return res.status(400).json({ error: 'El código del país tiene que tener dos letras.' });
+  if (!process.env.RESTCOUNTRIES_KEY) return res.status(503).json({ error: 'Los datos verificados del país no están disponibles por ahora.' });
+  const [paises] = await pool.query('SELECT id FROM paises WHERE codigo = ? AND visible = 1 LIMIT 1', [codigo]);
+  if (!paises.length) return res.status(404).json({ error: 'Ese país no está en el catálogo.' });
+  const ahora = Date.now();
+  let guardado = infoPaises.get(codigo);
+  if (!guardado || guardado.vence <= ahora) {
+    guardado = { vence: ahora + VIDA_INFO_PAIS_MS, promesa: buscarInfoPais(codigo) };
+    const este = guardado;
+    este.promesa.catch(() => { este.vence = Date.now() + ESPERA_TRAS_FALLA_MS; });
+    infoPaises.set(codigo, guardado);
+  }
+  try {
+    return res.json(await guardado.promesa);
+  } catch (error) {
+    console.error(`No se pudieron traer los datos de ${codigo}:`, error.message);
+    return res.status(502).json({ error: 'No se pudieron traer los datos verificados del país.' });
   }
 }));
 
@@ -1630,6 +1851,6 @@ module.exports = {
     comentarioPublico, valoracionPublica, paisPublico, segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe,
     escaparLike, elegirOpciones, preguntaPublica, limpiarPartidas, partidas, MAX_FALLOS, MAX_FALLOS_CUENTA,
     VENTANA_MS, MAX_MENSAJES, VENTANA_MENSAJES_MS, MAX_PARTIDAS, VIDA_PARTIDA_MS, MAX_COMENTARIO,
-    MAX_MENSAJE_CONTACTO, COOKIE_NOMBRE
+    MAX_MENSAJE_CONTACTO, COOKIE_NOMBRE, LIMITES, descargas, banderasEmbebidas, infoPaises, fallasClima
   }
 };

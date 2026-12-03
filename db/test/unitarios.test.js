@@ -58,11 +58,26 @@ describe('textos y formatos', () => {
 describe('validaciones de la cuenta', () => {
   test('la contraseña tiene que tener al menos 8 caracteres y no pasar de 72 bytes', () => {
     assert.equal(validarPassword('1234567'), 'La contraseña debe tener al menos 8 caracteres.');
-    assert.equal(validarPassword('12345678'), null);
+    assert.equal(validarPassword('mate-y-facturas'), null);
     assert.ok(validarPassword(12345678), 'un número no es una contraseña');
     // bcrypt solo usa 72 bytes: 37 eñes son 74 bytes.
     assert.ok(validarPassword('ñ'.repeat(37)));
-    assert.equal(validarPassword('a'.repeat(72)), null);
+    assert.equal(validarPassword('abc-'.repeat(18)), null, '72 bytes justos');
+  });
+
+  test('la contraseña no puede ser trivial: repetida, de las más comunes o igual al usuario (informe del 03/12/2026)', () => {
+    const facil = 'La contraseña es demasiado fácil de adivinar.';
+    for (const clave of ['12345678', 'password', 'Contraseña', 'QWERTYUIOP', 'aaaaaaaa', '        ']) assert.equal(validarPassword(clave), facil, clave);
+    assert.equal(validarPassword('Viajero2024', 'viajero2024'), facil, 'igual al usuario');
+    assert.equal(validarPassword('Viajero2024', 'otro'), null);
+  });
+
+  test('el nombre de usuario no puede tener caracteres invisibles, marcas apiladas ni alfabetos mezclados (informe del 03/12/2026)', () => {
+    assert.equal(validarUsername('\u0430dmin'), 'El nombre de usuario no puede mezclar letras de distintos alfabetos.', '"а" cirílica');
+    for (const nombre of ['ab\u200B\u200Bcd', 'ana\u202Etext', 'ana\u0000xyz', 'ana  maria', 'za\u0301\u0302\u0303lgo']) {
+      assert.equal(validarUsername(nombre), 'El nombre de usuario tiene caracteres no permitidos.', JSON.stringify(nombre));
+    }
+    for (const nombre of ['viajero', 'Ana María', 'москва', 'juan_2024']) assert.equal(validarUsername(nombre), null, nombre);
   });
 
   test('el nombre de usuario tiene entre 4 y 20 caracteres y no puede tener "@"', () => {

@@ -14,7 +14,7 @@ const PALABRAS = new Set([
   // Español
   'puta', 'puto', 'mierda', 'carajo', 'pelotudo', 'pelotuda', 'forro', 'forra',
   'verga', 'pija', 'cagon', 'imbecil', 'idiota', 'estupido', 'estupida',
-  'gilipollas', 'cabron', 'malparido', 'hdp',
+  'gilipollas', 'cabron', 'malparido', 'hdp', 'fck', 'fvck',
   // Español: derivados
   'putita', 'putito', 'putazo', 'putisima', 'puton', 'putona', 'hijueputa', 'hijoputa',
   'mierdoso', 'mierdero', 'pelotudez', 'pendejo', 'pendeja', 'malparida', 'cabrona', 'gilipolla',
@@ -34,8 +34,20 @@ const PALABRAS = new Set([
 // Letras que se usan para disfrazar palabras: "pelotud0" -> "pelotudo"
 const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's' };
 
-// Una "palabra" es una secuencia de letras, números, @ o $
-const PALABRA = /[\p{L}\p{N}@$]+/gu;
+// Letras cirílicas y griegas que se ven igual que una latina ("putа" con una "а" cirílica): se pasan a la latina
+// parecida solo para comparar con la lista de malas palabras.
+const HOMOGLIFOS = {
+  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0443': 'y', '\u0445': 'x',
+  '\u0456': 'i', '\u0455': 's', '\u0458': 'j', '\u043a': 'k', '\u043c': 'm', '\u043d': 'h', '\u0442': 't',
+  '\u0432': 'b', '\u03b1': 'a', '\u03bf': 'o', '\u03b5': 'e', '\u03bd': 'v', '\u03c1': 'p', '\u03b9': 'i',
+  '\u03ba': 'k', '\u03c4': 't', '\u03c5': 'u', '\u03c7': 'x'
+};
+
+// Insultos tan largos y específicos que se censuran aunque vengan pegados a otras palabras ("tehijueputa").
+const FRAGMENTOS_GRAVES = ['hijueputa', 'hijoputa', 'hijodeputa', 'motherfucker', 'conchetumare', 'cocksucker', 'chupapija'];
+
+// Una "palabra" es una secuencia de letras (con sus marcas combinadas), números, @ o $
+const PALABRA = /[\p{L}\p{N}\p{M}@$]+/gu;
 
 /**
  * Deja una palabra en su forma "base" para poder compararla con la lista.
@@ -47,10 +59,10 @@ function normalizarPalabra(palabra) {
     .toLowerCase()
     .replace(/ñ/g, '\u0001')                 // protege la ñ para que no pierda la tilde
     .normalize('NFKD')                       // separa letra y tilde (y pasa letras raras, como las de ancho completo, a normales)
-    .replace(/[\u0300-\u036f]/g, '')         // borra las tildes
+    .replace(/\p{M}/gu, '')                  // borra las tildes y cualquier otra marca combinada
     .replace(/\u0001/g, 'ñ')                 // devuelve la ñ
     .split('')
-    .map(letra => LEET[letra] ?? letra)      // cambia 0->o, 4->a, etc.
+    .map(letra => LEET[letra] ?? HOMOGLIFOS[letra] ?? letra) // cambia 0->o, 4->a, "а" cirílica->a, etc.
     .join('');
 }
 
@@ -72,6 +84,12 @@ function variantes(base) {
   return formas;
 }
 
+/** Devuelve true si la palabra contiene alguno de los insultos largos de FRAGMENTOS_GRAVES. */
+function contieneFragmentoGrave(palabra) {
+  const base = normalizarPalabra(palabra);
+  return FRAGMENTOS_GRAVES.some(f => base.includes(f));
+}
+
 /** Devuelve true si la palabra es una mala palabra de la lista. */
 function esOfensiva(palabra) {
   return [...variantes(normalizarPalabra(palabra))].some(v => PALABRAS.has(v));
@@ -88,6 +106,9 @@ const CARACTER = '[\\p{L}\\p{N}@$]';
 const LETRAS_SUELTAS = new RegExp(
   `(?<!${CARACTER})${CARACTER}(?:[.\\-_*\\s]+${CARACTER}){2,}(?!${CARACTER})`, 'gu'
 );
+
+// Dos o más palabras pegadas por un símbolo suelto: "pu_ta", "f*ck", "mier.da".
+const PALABRAS_UNIDAS = /[\p{L}\p{N}@$]+(?:[_*.\-][\p{L}\p{N}@$]+)+/gu;
 
 function censurarLetrasSueltas(texto) {
   return texto.replace(LETRAS_SUELTAS, tramo => {
@@ -121,7 +142,9 @@ function censurarLetrasSueltas(texto) {
  */
 function censurar(texto) {
   const sinSueltas = censurarLetrasSueltas(texto);
-  return sinSueltas.replace(PALABRA, palabra => (esOfensiva(palabra) ? '****' : palabra));
+  // Palabras partidas con un símbolo ("pu_ta", "pu.ta", "f*ck"): se juntan y se comparan.
+  const unidas = sinSueltas.replace(PALABRAS_UNIDAS, tramo => (esOfensiva(tramo.replace(/[_*.\-]/g, '')) ? '****' : tramo));
+  return unidas.replace(PALABRA, palabra => (esOfensiva(palabra) || contieneFragmentoGrave(palabra) ? '****' : palabra));
 }
 
 // Detecta links: http://, www., acortadores y "punto com" (con mayúsculas o minúsculas).
@@ -133,6 +156,17 @@ const REGEX_URL = /(https?:\/\/|ftp:\/\/|www\.|\b(?:bit\.ly|t\.co|tinyurl\.com)\
 // también son palabras (me, co, tv) cuentan solo si después viene una barra ("sitio.me/promo"), porque
 // "estuvo lindo.me encantó" es un comentario normal.
 const REGEX_DOMINIO = /\b[A-Za-z0-9-]+\.(?:com|net|org|ar|io|xyz|xxx|ru|info|link|cc|site|online|app|dev|COM|NET|ORG|XYZ|XXX|INFO|LINK|SITE|ONLINE|APP|DEV)\b|\b[A-Za-z0-9-]+\.(?:me|co|tv)\//;
+
+/**
+ * Deshace los disfraces comunes de un link: "malo dot com", "malo[.]com", "malo(punto)com" y el punto de otros
+ * alfabetos ("。"). Se usa solo para buscar links; el comentario que se guarda no se modifica.
+ */
+function normalizarEnlaces(texto) {
+  return texto
+    .replace(/[\u3002\uFF61\uFF0E\u2024]/g, '.')
+    .replace(/\s*[\[({]\s*(?:\.|dot|punto)\s*[\])}]\s*/gi, '.')
+    .replace(/\s+dot\s+(?=(?:com|net|org|ar|io|xyz|xxx|ru|info|link|cc|site|online|app|dev)\b)/gi, '.');
+}
 
 // Detecta emails: algo@algo.algo
 const REGEX_EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
@@ -171,7 +205,9 @@ function sinNumerosQueNoSonTelefonos(texto) {
 
 // Caracteres invisibles (ancho cero, guion blando) que alguien puede meter dentro de una palabra
 // para esquivar el filtro: "pu[ancho cero]ta" parece una palabra rota pero se lee igual.
-const REGEX_INVISIBLES = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+// También los que cambian el sentido de lectura (RTL: \u202A-\u202E, \u2066-\u2069), los de control (NUL...) y otros
+// invisibles. Se conservan el salto de línea y el tab.
+const REGEX_INVISIBLES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u034F\u061C\u180E]/g;
 
 // ------------------------------------------------------------
 // Datos de contacto SIN número: "escribime por whatsapp", "@usuario" de Instagram, etc.
@@ -244,8 +280,9 @@ function validarMensaje(textoOriginal, maximo = MAX) {
   if (texto.length < MIN) return { ok: false, code: 'COMMENT_TOO_SHORT' };
   if (texto.length > maximo) return { ok: false, code: 'COMMENT_TOO_LONG' };
 
-  if (REGEX_EMAIL.test(texto)) return { ok: false, code: 'COMMENT_EMAIL' };
-  if (REGEX_URL.test(texto) || REGEX_DOMINIO.test(texto)) return { ok: false, code: 'COMMENT_URL' };
+  const paraLinks = normalizarEnlaces(texto);
+  if (REGEX_EMAIL.test(paraLinks)) return { ok: false, code: 'COMMENT_EMAIL' };
+  if (REGEX_URL.test(paraLinks) || REGEX_DOMINIO.test(paraLinks)) return { ok: false, code: 'COMMENT_URL' };
   if (REGEX_TELEFONO.test(sinNumerosQueNoSonTelefonos(texto))) return { ok: false, code: 'COMMENT_PHONE' };
 
   // Se censura una sola vez: sirve para buscar "@usuario" y es el texto que se guarda si todo está bien

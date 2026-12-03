@@ -56,6 +56,9 @@ function baseConIndiceUnico(indice, campo) {
   const vistos = new Set();
   baseFalsa((sql, params) => {
     if (sql.startsWith('SELECT id FROM usuarios')) return [[]];
+    // El tope de registros por IP (informe del 03/12/2026): el contador sigue por debajo del tope.
+    if (sql.startsWith('INSERT INTO limites')) return [{ affectedRows: 1 }];
+    if (sql.startsWith('SELECT cantidad, tope, vence FROM limites')) return [[{ cantidad: 1, tope: 5, vence: new Date(Date.now() + 60000) }]];
     if (sql.startsWith('INSERT INTO usuarios')) {
       const [id, username, email] = params;
       const valor = campo === 'email' ? email : username;
@@ -175,6 +178,10 @@ test('comentarios: el comentario nuevo se guarda con su país', async () => {
     }
     // La consulta de "un comentario por usuario en cada ciudad": todavía no comentó, así que no hay filas.
     if (sql.startsWith('SELECT 1 FROM comentarios')) return [[]];
+    // La ciudad tiene que ser del catálogo, y el tope de publicaciones sigue por debajo (informe del 03/12/2026).
+    if (sql.startsWith('SELECT * FROM paises WHERE id = ?')) return [[{ id: params[0], visible: 1, ciudades: JSON.stringify([{ nombre: 'Córdoba' }]) }]];
+    if (sql.startsWith('INSERT INTO limites')) return [{ affectedRows: 1 }];
+    if (sql.startsWith('SELECT cantidad, tope, vence FROM limites')) return [[{ cantidad: 1, tope: 60, vence: new Date(Date.now() + 60000) }]];
     if (sql.startsWith('SELECT * FROM comentarios WHERE id = ?')) return [[guardado]];
     throw new Error(`Consulta no prevista: ${sql}`);
   });

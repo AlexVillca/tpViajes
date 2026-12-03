@@ -6,7 +6,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { levantar, apagar, baseNueva, pedir, tokenDe, internas } = require('./ayudantes');
+const { levantar, apagar, baseNueva, pedir, tokenDe, internas, conTope } = require('./ayudantes');
 
 const CON_BANDERA = ['ar', 'br', 'cl', 'uy', 'py'];
 let base;
@@ -49,7 +49,11 @@ describe('preguntas', () => {
     const ids = r.cuerpo.pregunta.opciones.map(o => o.id);
     assert.equal(new Set(ids).size, 4);
     assert.ok(ids.includes(correctaDe(r.cuerpo.id)), 'la correcta está entre las opciones');
-    assert.equal(r.cuerpo.pregunta.bandera, `https://banderas.ejemplo/${correctaDe(r.cuerpo.id)}.svg`);
+    // La bandera va embebida: la dirección original (que dice el país) no aparece en la respuesta.
+    const bandera = r.cuerpo.pregunta.bandera;
+    assert.match(bandera, /^data:image\/svg\+xml;base64,/);
+    assert.equal(Buffer.from(bandera.split(',')[1], 'base64').toString(), `https://banderas.ejemplo/${correctaDe(r.cuerpo.id)}.svg`);
+    assert.doesNotMatch(JSON.stringify(r.cuerpo), /banderas\.ejemplo/);
     assert.doesNotMatch(JSON.stringify(r.cuerpo), /correcta|errores/);
   });
 
@@ -68,6 +72,22 @@ describe('preguntas', () => {
     const r = await empezar();
     assert.equal(r.status, 503);
     assert.equal(r.cuerpo.error, 'No hay suficientes países con bandera para jugar.');
+  });
+});
+
+describe('tope de partidas (informe del 03/12/2026)', () => {
+  test('con el tope de partidas por conexión alcanzado responde 429, y una partida ya empezada sigue andando', async () => {
+    await conTope('partidasPorIp', 3, async () => {
+      const primera = await empezar();
+      assert.equal(primera.status, 201);
+      assert.equal((await empezar()).status, 201);
+      assert.equal((await empezar()).status, 201);
+      const cuarta = await empezar();
+      assert.equal(cuarta.status, 429);
+      assert.ok(Number(cuarta.headers.get('retry-after')) > 0);
+      const respuesta = await pedir('POST', `/juego/partidas/${primera.cuerpo.id}/respuestas`, { cuerpo: { paisId: correctaDe(primera.cuerpo.id) } });
+      assert.equal(respuesta.status, 200);
+    });
   });
 });
 

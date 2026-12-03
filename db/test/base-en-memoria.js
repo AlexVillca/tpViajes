@@ -257,6 +257,8 @@ class BaseEnMemoria {
         filas(t.paises.filter(p => p.visible).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))],
       [/^SELECT \* FROM paises ORDER BY nombre$/, () => filas([...t.paises].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))],
       [/^SELECT \* FROM paises WHERE id = \?(?: LIMIT 1)?$/, ([id]) => filas([porId('paises', id)].filter(Boolean))],
+      [/^SELECT id FROM paises WHERE codigo = \? AND visible = 1 LIMIT 1$/, ([codigo]) =>
+        filas(t.paises.filter(p => p.visible && iguales(p.codigo, codigo)).slice(0, 1).map(p => ({ id: p.id })))],
       [/^SELECT id, nombre, codigo FROM paises$/, () => filas(t.paises.map(p => ({ id: p.id, nombre: p.nombre, codigo: p.codigo })))],
       [/^SELECT id, nombre, bandera, en FROM paises WHERE visible = 1 AND bandera IS NOT NULL AND bandera <> ''$/, () =>
         filas(t.paises.filter(p => p.visible && p.bandera).map(p => ({ id: p.id, nombre: p.nombre, bandera: p.bandera, en: p.en })))],

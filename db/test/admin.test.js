@@ -151,6 +151,21 @@ describe('catálogo (GET y PATCH /admin/paises)', () => {
     assert.equal(viejo.status, 200);
   });
 
+  test('no acepta ciudades ni atracciones repetidas sin importar mayúsculas ni tildes, ni nombres nuevos con espacios en los costados (informe del 03/12/2026)', async () => {
+    const florencia = { nombre: 'Florencia', latitud: 43.7696, longitud: 11.2558, actividades: '', consejos: '', comentarios: '', atracciones: [] };
+    const casos = [
+      [[roma, florencia, { ...florencia, nombre: 'FLORENCIA' }], 'La ciudad "FLORENCIA" está repetida.'],
+      [[roma, { ...florencia, nombre: '  Florencia  ' }], 'El nombre de la ciudad "Florencia" no puede empezar ni terminar con espacios.'],
+      [[{ ...roma, atracciones: [...roma.atracciones, { ...roma.atracciones[0], nombre: roma.atracciones[0].nombre.toUpperCase() }] }],
+        `La atracción "${roma.atracciones[0].nombre.toUpperCase()}" está repetida en Roma.`]
+    ];
+    for (const [ciudades, error] of casos) {
+      const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades } });
+      assert.equal(r.status, 400, error);
+      assert.equal(r.cuerpo.error, error);
+    }
+  });
+
   test('rechaza datos inválidos con un mensaje que dice cuál es', async () => {
     const casos = [
       [{ capital: 42 }, 'El campo capital no es válido.'],

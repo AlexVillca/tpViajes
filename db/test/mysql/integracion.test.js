@@ -115,7 +115,8 @@ if (!config.database || !estructura) {
       await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'mala' } });
       assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM limites WHERE cuenta_id = ?', [ana.id]))[0].n), 2);
       await db.query('DELETE FROM usuarios WHERE id = ?', [ana.id]);
-      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM limites'))[0].n), 0);
+      // Queda solo el contador de registros de la IP (informe del 03/12/2026), que no es de ninguna cuenta.
+      assert.deepEqual((await consultar('SELECT clave FROM limites')).map(f => f.clave.split(':')[0]), ['registro']);
     });
 
     test('la tabla de reportes tiene un reporte por persona y comentario, y se borra en cascada', async () => {
@@ -443,6 +444,35 @@ if (!config.database || !estructura) {
     });
   });
 
+  describe('viajes y catálogo con el SQL real (informe del 03/12/2026)', () => {
+    test('40 viajes pedidos a la vez por la misma cuenta: se crean exactamente 20, el tope', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const respuestas = await Promise.all(Array.from({ length: 40 }, (_, i) =>
+        pedir('POST', '/viajes', { token: tokenDe(ana), cuerpo: { nombre: `Viaje ${i}` } })));
+      assert.equal(respuestas.filter(r => r.status === 201).length, 20);
+      assert.ok(respuestas.filter(r => r.status !== 201).every(r => r.status === 400));
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM viajes WHERE usuario_id = ?', [ana.id]))[0].n), 20);
+    });
+
+    test('un viaje de otra cuenta responde 404, igual que uno que no existe', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const beto = (await registrar('betoviaja', 'beto@mail.com')).cuerpo;
+      const viaje = (await pedir('POST', '/viajes', { token: tokenDe(ana), cuerpo: { nombre: 'Mío' } })).cuerpo;
+      for (const metodo of ['GET', 'PATCH', 'DELETE']) {
+        const r = await pedir(metodo, `/viajes/${viaje.id}`, { token: tokenDe(beto), cuerpo: metodo === 'PATCH' ? { nombre: 'Ajeno' } : undefined });
+        assert.equal(r.status, 404, metodo);
+      }
+      assert.equal((await pedir('GET', `/viajes/${viaje.id}`, { token: tokenDe(ana) })).status, 200, 'la dueña lo sigue viendo');
+    });
+
+    test('comentar en una ciudad que no está en el catálogo se rechaza y no guarda nada', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const r = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Hermoso lugar', ciudad: 'Narnia', paisId: 'ar' } });
+      assert.equal(r.status, 400);
+      assert.equal(Number((await consultar('SELECT COUNT(*) AS n FROM comentarios'))[0].n), 0);
+    });
+  });
+
   describe('inyección SQL contra MySQL real', () => {
     test('los textos con SQL se guardan y se buscan como texto, sin efectos en la base', async () => {
       await registrar('anabel');
@@ -462,6 +492,8 @@ if (!config.database || !estructura) {
     });
 
     test('40 comentarios publicados a la vez, cada uno en una ciudad distinta, quedan todos guardados', async () => {
+      // Las ciudades tienen que estar en el catálogo (informe del 03/12/2026): se cargan las 40 en Argentina.
+      await db.query("UPDATE paises SET ciudades = ? WHERE id = 'ar'", [JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ nombre: `Ciudad de prueba ${i}`, atracciones: [] })))]);
       const ana = (await registrar('anabel')).cuerpo;
       const respuestas = await Promise.all(Array.from({ length: 40 }, (_, i) =>
         pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: `Comentario número ${i}`, ciudad: `Ciudad de prueba ${i}`, paisId: 'ar' } })));

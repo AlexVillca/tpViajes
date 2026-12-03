@@ -6,7 +6,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const { levantar, apagar, baseNueva, pedir, tokenDe, cookieDe, pool } = require('./ayudantes');
+const { levantar, apagar, baseNueva, pedir, tokenDe, cookieDe, conTope, pool, internas } = require('./ayudantes');
 
 let base;
 let ana;
@@ -529,6 +529,75 @@ describe('reportar comentarios (POST /comentarios/:id/reportes)', () => {
     await pedir('POST', `/comentarios/${comentario.id}/reportes`, { token: tokenDe(beto) });
     await pedir('DELETE', `/comentarios/${comentario.id}`, { token: tokenDe(ana) });
     assert.equal(base.tablas.reportes.length, 0);
+  });
+});
+
+describe('topes contra el abuso y datos que tienen que existir (informe del 03/12/2026)', () => {
+  test('registro: con el tope de cuentas por conexión alcanzado responde 429 con la espera', async () => {
+    await conTope('registrosPorIp', 2, async () => {
+      const registrar = (n) => pedir('POST', '/usuarios', { cuerpo: { username: `nueva${n}`, email: `nueva${n}@mail.com`, password: `clave-segura-${n}` } });
+      assert.equal((await registrar(1)).status, 201);
+      assert.equal((await registrar(2)).status, 201);
+      const tercera = await registrar(3);
+      assert.equal(tercera.status, 429);
+      assert.ok(Number(tercera.headers.get('retry-after')) > 0);
+    });
+    // Un pedido con datos inválidos responde 400 antes de contar.
+    assert.equal((await pedir('POST', '/usuarios', { cuerpo: { username: 'x', email: 'mal', password: '1' } })).status, 400);
+  });
+
+  test('login: cada dato tiene que ser un texto (antes, el email en una lista iniciaba sesión)', async () => {
+    for (const cuerpo of [{ email: ['ana@mail.com'], password: 'clave-de-ana' }, { usuario: { u: 'anabel' }, password: 'clave-de-ana' }, { usuario: 'anabel', password: ['clave-de-ana'] }]) {
+      assert.equal((await pedir('POST', '/login', { cuerpo })).status, 400, JSON.stringify(cuerpo));
+    }
+    assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } })).status, 200);
+  });
+
+  test('comentarios y valoraciones solo sobre ciudades del catálogo (país visible y ciudad existente)', async () => {
+    for (const [ciudad, paisId] of [['Narnia', 'ar'], ['Córdoba', 'xx'], ['Córdoba', 'zz'], ['Rosario', 'es']]) {
+      const comentario = await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Muy lindo lugar', ciudad, paisId } });
+      assert.equal(comentario.status, 400, `${ciudad} (${paisId})`);
+      const valoracion = await pedir('POST', '/valoraciones', { token: tokenDe(ana), cuerpo: { ciudad, paisId, puntaje: 5 } });
+      assert.equal(valoracion.status, 400, `${ciudad} (${paisId})`);
+    }
+    assert.equal(base.tablas.comentarios.length + base.tablas.valoraciones.length, 0);
+    assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Muy lindo lugar', ciudad: 'Córdoba', paisId: 'ar' } })).status, 201);
+  });
+
+  test('tope de publicaciones por cuenta: comentarios, ediciones y valoraciones', async () => {
+    await conTope('publicacionesPorCuenta', 2, async () => {
+      assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Primer comentario', ciudad: 'Córdoba', paisId: 'ar' } })).status, 201);
+      assert.equal((await pedir('POST', '/valoraciones', { token: tokenDe(ana), cuerpo: { ciudad: 'Córdoba', paisId: 'ar', puntaje: 4 } })).status, 201);
+      assert.equal((await pedir('POST', '/valoraciones', { token: tokenDe(ana), cuerpo: { ciudad: 'Rosario', paisId: 'ar', puntaje: 4 } })).status, 429);
+      assert.equal((await pedir('POST', '/valoraciones', { token: tokenDe(beto), cuerpo: { ciudad: 'Rosario', paisId: 'ar', puntaje: 4 } })).status, 201, 'el tope es de cada cuenta');
+    });
+  });
+
+  test('datos verificados del país: sin clave en el servidor responde 503; con clave, los pide una vez y los guarda', async () => {
+    const claveAntes = process.env.RESTCOUNTRIES_KEY;
+    const original = internas.descargas.restCountries;
+    try {
+      delete process.env.RESTCOUNTRIES_KEY;
+      assert.equal((await pedir('GET', '/info-pais/AR')).status, 503);
+      process.env.RESTCOUNTRIES_KEY = 'clave-de-prueba';
+      const pedidos = [];
+      internas.descargas.restCountries = async (ruta) => {
+        pedidos.push(ruta);
+        if (ruta.startsWith('/codes.alpha_2/AR')) return { population: 46000000, borders: ['CHL', 'BRA'] };
+        return ruta.includes('CHL') ? { names: { common: 'Chile', translations: { spa: { common: 'Chile' } } } } : { names: { common: 'Brazil', translations: { spa: { common: 'Brasil' } } } };
+      };
+      const r = await pedir('GET', '/info-pais/ar');
+      assert.equal(r.status, 200);
+      assert.equal(r.cuerpo.pais.population, 46000000);
+      assert.deepEqual(r.cuerpo.limitrofes.map(l => l.es), ['Chile', 'Brasil']);
+      assert.equal((await pedir('GET', '/info-pais/AR')).status, 200);
+      assert.equal(pedidos.length, 3, 'la segunda vez sale de memoria');
+      assert.equal((await pedir('GET', '/info-pais/ZZ')).status, 404, 'un país oculto no se pide');
+      assert.equal((await pedir('GET', '/info-pais/ARG')).status, 400);
+    } finally {
+      internas.descargas.restCountries = original;
+      if (claveAntes === undefined) delete process.env.RESTCOUNTRIES_KEY; else process.env.RESTCOUNTRIES_KEY = claveAntes;
+    }
   });
 });
 

@@ -140,3 +140,25 @@ describe('moderación: lo que se rechaza', () => {
     assert.equal(moderar(texto, 1000), texto.trim());
   });
 });
+
+// Trucos para esquivar el filtro (informe de Alex del 03/12/2026): letras de otro alfabeto, símbolos, caracteres
+// invisibles y links disfrazados. El front tiene el mismo cambio.
+describe('moderación: trucos para esquivar el filtro', () => {
+  test('censura homoglifos, marcas combinadas, símbolos y palabras pegadas', () => {
+    assert.equal(moderar('eres una put\u0430'), 'eres una ****');
+    assert.equal(moderar('pu\u0301\u0302ta'), '****');
+    assert.equal(moderar('pu_ta'), '****');
+    assert.equal(moderar('f*ck you'), '**** you');
+    assert.equal(moderar('tehijueputa'), '****');
+  });
+
+  test('ignora los caracteres que cambian el sentido de lectura y los de control', () => {
+    assert.equal(moderar('eres un\u202E pelotudo'), 'eres un ****');
+    assert.equal(moderar('no\u0000 mierda'), 'no ****');
+  });
+
+  test('rechaza links disfrazados y no toca comentarios normales', () => {
+    for (const t of ['mira malo dot com', 'malo[.]com', 'malo\u3002com', 'visita malo(punto)com']) assert.equal(moderar(t), 'COMMENT_URL', t);
+    for (const t of ['La computadora es linda', 'Fuimos a Roma.Me encantó', 'hola, el polka dot es lindo', 'moscú и москва']) assert.equal(moderar(t), t, t);
+  });
+});

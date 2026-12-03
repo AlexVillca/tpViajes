@@ -14,6 +14,22 @@ process.env.COOKIE_CROSS_SITE = process.env.TEST_COOKIE_CROSS_SITE || 'false';
 const { app, pool, internas } = require('../server');
 const { BaseEnMemoria } = require('./base-en-memoria');
 
+// Los topes contra el abuso se suben: varios tests registran muchas cuentas, empiezan muchas partidas o publican
+// mucho desde la misma IP. Los tests de cada tope lo bajan a mano (con conTope) y después lo devuelven.
+const TOPES_DE_LOS_TESTS = { registrosPorIp: 1000, partidasPorIp: 1000, publicacionesPorCuenta: 1000, climaPorIp: 1000 };
+Object.assign(internas.LIMITES, TOPES_DE_LOS_TESTS);
+
+/** Corre la prueba con un tope más bajo y después vuelve al de los tests. */
+async function conTope(nombre, valor, prueba) {
+  internas.LIMITES[nombre] = valor;
+  try { return await prueba(); } finally { internas.LIMITES[nombre] = TOPES_DE_LOS_TESTS[nombre]; }
+}
+
+// Sin red en los tests: las banderas del juego y REST Countries se simulan. La bandera "embebida" lleva la dirección
+// original en base64, así un test puede comprobar de qué país es sin que se vea en el texto.
+internas.descargas.bandera = async (url) => `data:image/svg+xml;base64,${Buffer.from(url).toString('base64')}`;
+internas.descargas.restCountries = async () => { throw new Error('sin red en los tests'); };
+
 const ORIGEN_PERMITIDO = 'http://localhost:4200';
 let servidor;
 let direccion;
@@ -33,6 +49,9 @@ async function apagar() {
 /** Base en memoria nueva, conectada al pool del servidor. */
 function baseNueva() {
   internas.partidas.clear();
+  internas.banderasEmbebidas.clear();
+  internas.infoPaises.clear();
+  internas.fallasClima.clear();
   return new BaseEnMemoria().conectar(pool);
 }
 
@@ -64,4 +83,4 @@ function tokenDe(usuario, opciones = {}) {
 /** La cookie de sesión que devolvió un login, lista para mandarla en el próximo pedido. */
 const cookieDe = (respuesta) => (respuesta.headers.get('set-cookie') || '').split(';')[0];
 
-module.exports = { app, pool, internas, levantar, apagar, baseNueva, pedir, tokenDe, cookieDe, ORIGEN_PERMITIDO };
+module.exports = { app, pool, internas, levantar, apagar, baseNueva, pedir, tokenDe, cookieDe, conTope, ORIGEN_PERMITIDO };

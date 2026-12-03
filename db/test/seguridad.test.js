@@ -20,7 +20,7 @@ beforeEach(() => {
   ana = base.agregarUsuario({ username: 'anabel', email: 'ana@mail.com', password: 'clave-de-ana' });
   beto = base.agregarUsuario({ username: 'beto', email: 'beto@mail.com', password: 'clave-de-beto' });
   admin = base.agregarUsuario({ username: 'admin', email: 'admin@mail.com', rol: 'admin' });
-  base.agregarPais({ id: 'ar', nombre: 'Argentina', codigo: 'AR', ciudades: [{ nombre: 'Córdoba' }] });
+  base.agregarPais({ id: 'ar', nombre: 'Argentina', codigo: 'AR', ciudades: [{ nombre: 'Córdoba' }, { nombre: 'Rosario' }] });
 });
 
 describe('tokens de sesión', () => {
