@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import * as L from 'leaflet';
 import { escaparHtml } from '../../../core/utils/html.util';
+import { CLASES_PIN_ATRACCION, htmlPinAtraccion } from '../../../core/utils/pin-mapa.util';
 
 /** Una parada del recorrido: su número en el día, su nombre y dónde está. */
 export interface Parada {
@@ -61,7 +62,7 @@ export class MapaRecorridoComponent implements AfterViewInit, OnChanges, OnDestr
       L.polyline(puntos, { color: '#0e7490', weight: 3, dashArray: '8 6', interactive: false }).addTo(this.capa);
     }
     for (const p of this.paradas) {
-      const icono = L.divIcon({ className: 'pin-atraccion', html: `<span>${p.numero}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+      const icono = L.divIcon({ className: CLASES_PIN_ATRACCION, html: htmlPinAtraccion(p.numero), iconSize: [30, 30], iconAnchor: [15, 15] });
       // Los pines no hacen nada al tocarlos: no se agregan al recorrido con el teclado (la lista dice lo mismo).
       L.marker([p.latitud, p.longitud], { icon: icono, keyboard: false })
         // Leaflet arma el tooltip como HTML: el nombre se escapa para que se muestre como texto.

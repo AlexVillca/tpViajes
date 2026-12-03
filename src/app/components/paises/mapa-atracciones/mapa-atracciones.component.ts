@@ -5,6 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { Atraccion } from '../../../models/interface/pais.interface';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { escaparHtml } from '../../../core/utils/html.util';
+import { CLASES_PIN_ATRACCION, htmlPinAtraccion } from '../../../core/utils/pin-mapa.util';
 
 /**
  * Mapa de las atracciones de una ciudad: un pin numerado por atracción, en el mismo orden que las
@@ -74,8 +75,8 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
       const coord = this.coords(atraccion);
       if (!coord) return;
       const icono = L.divIcon({
-        className: 'pin-atraccion',
-        html: `<span>${indice + 1}</span>`,
+        className: CLASES_PIN_ATRACCION,
+        html: htmlPinAtraccion(indice + 1),
         iconSize: [30, 30],
         iconAnchor: [15, 15]
       });
