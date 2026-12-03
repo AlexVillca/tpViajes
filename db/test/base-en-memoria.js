@@ -269,6 +269,10 @@ class BaseEnMemoria {
       [/^INSERT INTO comentarios \(id, pais_id, ciudad, usuario_id, usuario, mensaje\) VALUES \(\?, \?, \?, \?, \?, \?\)$/,
         ([id, paisId, ciudad, usuarioId, usuario, mensaje]) => {
           if (!porId('usuarios', usuarioId)) throw sinReferencia('fk_comentarios_usuario');
+          // Índice único uq_comentario_por_ciudad (db/esquema.js): un comentario por cuenta en cada ciudad.
+          if (paisId != null && t.comentarios.some(c => iguales(c.usuario_id, usuarioId) && iguales(c.pais_id, paisId) && c.ciudad === ciudad)) {
+            throw duplicado(`${usuarioId}-${paisId}-${ciudad}`, 'comentarios.uq_comentario_por_ciudad');
+          }
           t.comentarios.push({ id, pais_id: paisId, ciudad, usuario_id: usuarioId, usuario, mensaje, created_at: this.ahora() });
           return hecho(1);
         }],

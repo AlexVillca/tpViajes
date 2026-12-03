@@ -11,6 +11,14 @@ async function columnaExiste(pool, tabla, columna) {
   return Number(filas[0].n) > 0;
 }
 
+async function indiceExiste(pool, tabla, indice) {
+  const [filas] = await pool.query(
+    'SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?',
+    [tabla, indice]
+  );
+  return Number(filas[0].n) > 0;
+}
+
 /** Cuántos decimales de segundo guarda una columna de fecha (0 = segundos enteros). */
 async function precisionDeFecha(pool, tabla, columna) {
   const [filas] = await pool.query(
@@ -73,6 +81,20 @@ async function asegurarEsquema(pool) {
       CONSTRAINT fk_limites_usuario FOREIGN KEY (cuenta_id) REFERENCES usuarios (id) ON DELETE CASCADE
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
   `);
+  // Un comentario por cuenta en cada ciudad. El servidor ya lo controla antes de guardar, pero dos pedidos
+  // simultáneos (un doble clic, dos pestañas) podían pasar los dos ese control: el índice único deja guardar uno
+  // solo. Si la base ya tuviera comentarios repetidos de antes de la regla, el índice no se puede crear: se avisa
+  // en el registro y el control del servidor sigue funcionando como antes.
+  if (!(await indiceExiste(pool, 'comentarios', 'uq_comentario_por_ciudad'))) {
+    const [[{ repetidos }]] = await pool.query(
+      'SELECT COUNT(*) AS repetidos FROM (SELECT 1 FROM comentarios WHERE pais_id IS NOT NULL GROUP BY usuario_id, pais_id, ciudad HAVING COUNT(*) > 1) r'
+    );
+    if (Number(repetidos) === 0) {
+      await pool.query('ALTER TABLE comentarios ADD UNIQUE KEY uq_comentario_por_ciudad (usuario_id, pais_id, ciudad)');
+    } else {
+      console.warn(`Hay ${repetidos} casos de una cuenta con más de un comentario en la misma ciudad: no se crea el índice único de comentarios.`);
+    }
+  }
   // Fase 3. Viajes del planificador: cada uno con sus días, y cada día con sus atracciones (en JSON).
   await pool.query(`
     CREATE TABLE IF NOT EXISTS viajes (

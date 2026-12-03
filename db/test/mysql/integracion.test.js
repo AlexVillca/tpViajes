@@ -263,7 +263,8 @@ if (!config.database || !estructura) {
 
     test('la edición bilingüe y agregar una ciudad se guardan en las columnas JSON y se leen igual', async () => {
       const token = tokenDe(admin);
-      const nuevas = [...ciudades, { nombre: 'Mendoza', actividades: 'Bodegas.', consejos: '', comentarios: '', atracciones: [], en: { nombre: 'Mendoza', actividades: 'Wineries.' } }];
+      // Una ciudad nueva tiene que traer sus coordenadas (validación del panel del 02/12/2026).
+      const nuevas = [...ciudades, { nombre: 'Mendoza', latitud: -32.8895, longitud: -68.8458, actividades: 'Bodegas.', consejos: '', comentarios: '', atracciones: [], en: { nombre: 'Mendoza', actividades: 'Wineries.' } }];
       const r = await pedir('PATCH', '/admin/paises/ar', {
         token, cuerpo: { capital: 'Buenos Aires', en: { capital: 'Buenos Aires' }, visa: { necesaria: false, descripcion: 'No hace falta.' }, ciudades: nuevas }
       });
@@ -277,12 +278,16 @@ if (!config.database || !estructura) {
         'las dos acciones del mismo guardado salen en el orden en que pasaron');
     });
 
-    test('no deja quitar una ciudad y acepta una atracción sin coordenadas', async () => {
+    test('no deja quitar una ciudad; una atracción nueva tiene que venir completa y una que ya existía puede quedar sin coordenadas', async () => {
       const token = tokenDe(admin);
       assert.equal((await pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [ciudades[0]] } })).status, 400);
-      const sinCoordenadas = { nombre: 'Cabildo', ubicacion: { direccion: 'Centro', latitud: null, longitud: null } };
-      const r = await pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [{ ...ciudades[0], atracciones: [sinCoordenadas] }, ciudades[1]] } });
-      assert.equal(r.status, 200);
+      const cabildo = { nombre: 'Cabildo', tipo: 'Edificio histórico', descripcion: 'El cabildo de la ciudad.', imagen: 'https://ejemplo.com/cabildo.jpg', ubicacion: { direccion: 'Centro', latitud: -31.4167, longitud: -64.1833 } };
+      const sinCoordenadas = { ...cabildo, ubicacion: { direccion: 'Centro', latitud: null, longitud: null } };
+      const guardar = (atraccion) => pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [{ ...ciudades[0], atracciones: [atraccion] }, ciudades[1]] } });
+      assert.equal((await guardar(sinCoordenadas)).status, 400, 'una atracción nueva sin coordenadas se rechaza');
+      assert.equal((await guardar(cabildo)).status, 200);
+      const r = await guardar(sinCoordenadas);
+      assert.equal(r.status, 200, 'a una atracción que ya existía se le pueden borrar las coordenadas');
       assert.deepEqual(r.cuerpo.ciudades[0].atracciones[0].ubicacion, { direccion: 'Centro', latitud: null, longitud: null });
     });
 
@@ -413,6 +418,15 @@ if (!config.database || !estructura) {
       const editado = await pedir('PATCH', `/comentarios/${primero.cuerpo.id}`, { token: tokenDe(ana), cuerpo: { mensaje: 'Hermosa ciudad, volvería' } });
       assert.equal(editado.status, 200, 'editar no cuenta como un comentario nuevo');
       assert.equal(Number((await consultar("SELECT COUNT(*) AS n FROM comentarios WHERE pais_id = 'ar'"))[0].n), 1);
+    });
+
+    test('diez pedidos a la vez de la misma cuenta en la misma ciudad: se guarda uno solo y los demás dan 409 (revisión del 02/12/2026)', async () => {
+      const ana = (await registrar('anabel')).cuerpo;
+      const respuestas = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+        pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: `Comentario número ${i + 1} sobre la ciudad`, ciudad: 'Córdoba', paisId: 'ar' } })));
+      assert.equal(respuestas.filter(r => r.status === 201).length, 1);
+      assert.ok(respuestas.filter(r => r.status !== 201).every(r => r.status === 409 && r.cuerpo.code === 'COMMENT_ONE_PER_CITY'));
+      assert.equal(Number((await consultar("SELECT COUNT(*) AS n FROM comentarios WHERE ciudad = 'Córdoba'"))[0].n), 1);
     });
 
     test('las malas palabras se guardan censuradas, los links se rechazan y la respuesta trae la fecha', async () => {

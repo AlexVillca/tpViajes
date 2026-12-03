@@ -62,7 +62,7 @@ describe('moderación: más palabras y trucos para esquivar el filtro', () => {
 
 describe('moderación: lo que se rechaza', () => {
   test('teléfonos, con o sin separadores', () => {
-    for (const telefono of ['1155556666', '11 5555 6666', '(011) 4555-1234', '+54 9 11 5555-6666', 'llamame al 4555 1234']) {
+    for (const telefono of ['1155556666', '11 5555 6666', '(011) 4555-1234', '+54 9 11 5555-6666', 'llamame al 4555 1234', '0800-333-1234']) {
       assert.equal(moderar(`escribime al ${telefono}`), 'COMMENT_PHONE', telefono);
     }
   });
@@ -74,11 +74,29 @@ describe('moderación: lo que se rechaza', () => {
     }
   });
 
+  test('años seguidos, horarios, importes con moneda y cantidades tampoco son teléfonos (revisión del 02/12/2026)', () => {
+    for (const texto of ['Fui en las temporadas 2018-2019 y estuvo genial', 'fuimos en 2018 2019 y 2020',
+      'Abierto de 0900-1800 todos los dias', 'abre de 09:00 - 18:00', 'Cuesta 10 000 000 pesos',
+      'Precio: 1500 4500 pesos por persona', 'pagamos 12000000 pesos', 'la ciudad tiene 10 000 000 habitantes']) {
+      assert.equal(moderar(texto), texto, texto);
+    }
+  });
+
   test('links y emails', () => {
     assert.equal(moderar('www.xvideos.com'), 'COMMENT_URL');
     assert.equal(moderar('mirá https://estafa.ru ahora'), 'COMMENT_URL');
     assert.equal(moderar('entrá a xvideos punto com'), 'COMMENT_URL');
     assert.equal(moderar('escribime a a@b.com'), 'COMMENT_EMAIL');
+    // Dominios escritos sin "www"
+    for (const link of ['visitá estafa.com ya', 'GANÁ PLATA EN ESTAFA.COM', 'comprá en tienda.co/oferta', 'mirá sitio.com.ar']) {
+      assert.equal(moderar(link), 'COMMENT_URL', link);
+    }
+  });
+
+  test('un punto sin espacio antes de una oración no es un link (revisión del 02/12/2026)', () => {
+    for (const texto of ['Hermoso lugar.Me encanto todo', 'Fuimos en 2019.Tv no habia', 'hay que ir.Co mucha gente', 'estuvo lindo.me encanto']) {
+      assert.equal(moderar(texto), texto, texto);
+    }
   });
 
   test('spam: caracteres repetidos y la misma palabra una y otra vez', () => {
@@ -115,7 +133,7 @@ describe('moderación: lo que se rechaza', () => {
     assert.equal(moderar(12345), 'COMMENT_EMPTY');
   });
 
-  test('el largo máximo se puede cambiar: por defecto 500, y el servidor usa 1000', () => {
+  test('el largo máximo se puede cambiar (por defecto 500, el mismo que usan el servidor y el formulario)', () => {
     // Palabras distintas, para que no salte la regla de spam por repetición: unos 800 caracteres.
     const texto = Array.from({ length: 100 }, (_, i) => `lugar${i}`).join(' ');
     assert.equal(moderar(texto), 'COMMENT_TOO_LONG');

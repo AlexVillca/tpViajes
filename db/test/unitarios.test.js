@@ -93,7 +93,7 @@ describe('validaciones de la cuenta', () => {
 });
 
 describe('validaciones de comentarios y valoraciones', () => {
-  test('un comentario tiene entre 3 y 1000 caracteres, sin contar los espacios de los costados', () => {
+  test('un comentario tiene entre 3 y 500 caracteres, sin contar los espacios de los costados', () => {
     assert.equal(validarMensaje('Linda'), null);
     assert.equal(validarMensaje('abc'), null);
     assert.ok(validarMensaje('  ab  '));

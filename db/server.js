@@ -144,9 +144,10 @@ function validarUsername(username) {
 // El email entra en la columna de la base (hasta 254 caracteres, el máximo que permite el estándar).
 const emailValido = (email) => typeof email === 'string' && email.length <= 254 && EMAIL_VALIDO.test(email);
 
-// Un comentario tiene que ser texto: el mínimo es el mismo que pide el formulario y el máximo evita
-// que un texto enorme haga fallar la base.
-const MAX_COMENTARIO = 1000;
+// Un comentario tiene que ser texto: el mínimo y el máximo son los mismos que piden el formulario y el filtro
+// de moderación (db/moderacion.js). Antes el servidor aceptaba hasta 1000 y el formulario 500: un comentario
+// largo hecho por fuera de la app después no se podía editar desde la app.
+const MAX_COMENTARIO = 500;
 // Un mensaje del formulario de contacto: más largo que un comentario, pero con tope.
 const MAX_MENSAJE_CONTACTO = 2000;
 function validarMensaje(mensaje) {
@@ -818,10 +819,16 @@ app.post('/comentarios', requiereAuth, h(async (req, res) => {
   if (yaComento.length > 0) return errorComentario(res, 409, 'COMMENT_ONE_PER_CITY');
 
   const id = nuevoId();
-  await pool.query(
-    'INSERT INTO comentarios (id, pais_id, ciudad, usuario_id, usuario, mensaje) VALUES (?, ?, ?, ?, ?, ?)',
-    [id, paisId, ciudad, req.usuario.id, req.usuario.username, moderado.mensaje]
-  );
+  try {
+    await pool.query(
+      'INSERT INTO comentarios (id, pais_id, ciudad, usuario_id, usuario, mensaje) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, paisId, ciudad, req.usuario.id, req.usuario.username, moderado.mensaje]
+    );
+  } catch (error) {
+    // Dos pedidos a la vez pasaron el control de arriba: el índice único de la base deja guardar uno solo.
+    if (error?.code === 'ER_DUP_ENTRY') return errorComentario(res, 409, 'COMMENT_ONE_PER_CITY');
+    throw error;
+  }
   const [filas] = await pool.query('SELECT * FROM comentarios WHERE id = ?', [id]);
   return res.status(201).json(comentarioPublico(filas[0]));
 }));
@@ -901,6 +908,13 @@ app.get('/valoraciones', h(async (req, res) => {
   if (paisId) { cond.push('pais_id = ?'); params.push(paisId); }
   if (cond.length) sql += ' WHERE ' + cond.join(' AND ');
   const [filas] = await pool.query(sql, params);
+  return res.json(filas.map(valoracionPublica));
+}));
+
+// Las valoraciones de la cuenta de la sesión. Las usa "Te puede gustar", que antes bajaba las de todas las
+// cuentas para quedarse con unas pocas.
+app.get('/mis-valoraciones', requiereAuth, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT * FROM valoraciones WHERE usuario_id = ?', [req.usuario.id]);
   return res.json(filas.map(valoracionPublica));
 }));
 
