@@ -28,11 +28,13 @@ Seguridad
 - Guards de ruta para las secciones privadas.
 - Cada usuario solo puede ver y modificar su propia cuenta; no hay listados públicos con emails.
 - CORS con lista de orígenes permitidos y límite de intentos de inicio de sesión por cuenta y por conexión, guardado en la base.
+- Topes contra el abuso: cuentas nuevas, partidas del juego y cálculos del clima por conexión, y publicaciones por cuenta.
+- El servidor rechaza nombres de usuario con caracteres invisibles o letras de alfabetos mezclados, y contraseñas triviales.
 - La API escucha por defecto solo en la propia máquina.
 
 Integraciones con APIs externas
 - Conversor de moneda en vivo (ExchangeRate-API).
-- Datos verificados del país: población, idiomas, monedas y países limítrofes (REST Countries).
+- Datos verificados del país: población, idiomas, monedas y países limítrofes (REST Countries). Los pide el backend, que es el único que tiene la clave (variable `RESTCOUNTRIES_KEY` del `.env`), y los guarda un día.
 - Datos prácticos del país: lado de manejo, prefijo telefónico, dominio de internet, sistema de medidas, primer día de la semana, espacio Schengen y zona euro (REST Countries).
 - Clima actual de la ciudad (Open-Meteo).
 - Mejor época para viajar: temperatura y lluvia promedio de cada mes con 10 años de datos históricos (archivo de Open-Meteo). Se calcula una vez por ciudad y queda guardada.
