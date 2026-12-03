@@ -2,7 +2,7 @@ import { CiudadEnLista, ListaFav } from './../../../models/interface/usuario.int
 import { Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { switchMap } from 'rxjs';
-import { ActivatedRoute, Router} from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UsuariosService } from '../../../core/service/usuarios.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
@@ -24,7 +24,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 @Component({
   selector: 'app-lista',
   standalone: true,
-  imports: [CommonModule,CardComponent, FormsModule,TituloListaComponent, TranslatePipe],
+  imports: [CommonModule,CardComponent, FormsModule,TituloListaComponent, TranslatePipe, RouterLink],
   templateUrl: './lista.component.html'
 })
 export class ListaComponent implements OnInit,OnDestroy{
@@ -271,10 +271,6 @@ export class ListaComponent implements OnInit,OnDestroy{
         this.feedback.error(error.message);
       }
     });
-  }
-
-  volver() {
-    this.locationService.back();
   }
 
   /** Nombre de la ciudad en el idioma de la interfaz. */

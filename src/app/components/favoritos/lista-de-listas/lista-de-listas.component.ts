@@ -5,7 +5,6 @@ import { UsuariosService } from '../../../core/service/usuarios.service';
 import { ListaFav } from '../../../models/interface/usuario.interface';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { Router, RouterModule } from '@angular/router';
-import { Location } from '@angular/common';
 import { ImagenesLista } from '../../../models/interface/imagenesLista.interface';
 import { PaisesService } from '../../../core/service/paises.service';
 import { Pais } from '../../../models/interface/pais.interface';
@@ -28,7 +27,6 @@ export class ListaDeListasComponent implements OnInit {
   ids = inject(IdUsuarioService);
   router = inject(Router);
   paisesService = inject(PaisesService);
-  locationService = inject(Location);
   private destroyRef = inject(DestroyRef);
 
   listas: ImagenesLista[] = [];
@@ -83,10 +81,6 @@ export class ListaDeListasComponent implements OnInit {
 
   accederLista(idLista: string) {
     this.router.navigate(['/listaCiudadesComp',idLista]);
-  }
-
-  volver() {
-    this.locationService.back();
   }
 
   obtenerImagenesListas(listasFav: ListaFav[], paises: Pais[]): void {

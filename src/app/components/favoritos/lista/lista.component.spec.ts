@@ -55,6 +55,13 @@ describe('ListaComponent - una lista de favoritos', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('arriba tiene la flecha "Mis listas" que lleva siempre a /favoritos y ya no hay botón Volver abajo', () => {
+    const enlace: HTMLAnchorElement = fixture.nativeElement.querySelector('main a[href="/favoritos"]');
+    expect(enlace?.textContent).toContain('Mis listas');
+    const textos = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('main button')).map(b => b.textContent?.trim());
+    expect(textos).not.toContain('Volver');
+  });
+
   it('deja de escuchar la sesión de la lista anterior y de todas al salir', () => {
     parametros$.next(convertToParamMap({ idLista: 'l2' }));
     expect(usuarios.obtenerListaFav.calls.allArgs()).toEqual([['cuenta-1', 'l1'], ['cuenta-1', 'l2']]);

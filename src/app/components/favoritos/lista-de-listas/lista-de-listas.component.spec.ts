@@ -1,4 +1,3 @@
-import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
@@ -12,14 +11,11 @@ import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
 describe('ListaDeListasComponent - video decorativo', () => {
   let fixture: ComponentFixture<ListaDeListasComponent>;
   let router: Router;
-  let location: jasmine.SpyObj<Location>;
 
   beforeEach(async () => {
-    location = jasmine.createSpyObj<Location>('Location', ['back']);
     await TestBed.configureTestingModule({
       imports: [ListaDeListasComponent],
       providers: [proveerTraducciones(), provideRouter([]),
-        { provide: Location, useValue: location },
         { provide: IdUsuarioService, useValue: { id$: of('usuario') } },
         { provide: UsuariosService, useValue: {
           obtenerListasFav: () => of([{ idLista: 'viaje', nombreLista: 'Viaje', listaCiudades: [] }])
@@ -61,8 +57,6 @@ describe('ListaDeListasComponent - video decorativo', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/listaCiudadesComp', 'viaje']);
     card.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     expect(router.navigate).toHaveBeenCalledTimes(2);
-    fixture.nativeElement.querySelector('main button').click();
-    expect(location.back).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -85,5 +79,22 @@ describe('ListaDeListasComponent - suscripción a la sesión', () => {
     sesion$.next('usuario');
     expect(obtenerListasFav).toHaveBeenCalledTimes(1);
     expect(sesion$.observed).toBeFalse();
+  });
+});
+
+describe('ListaDeListasComponent - sin botón Volver', () => {
+  it('no tiene botón "Volver": se llega a otras secciones desde el navbar', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ListaDeListasComponent],
+      providers: [proveerTraducciones(), provideRouter([]),
+        { provide: IdUsuarioService, useValue: { id$: of('usuario') } },
+        { provide: UsuariosService, useValue: { obtenerListasFav: () => of([]) } },
+        { provide: PaisesService, useValue: { getPaises: () => of([]) } },
+        { provide: ValoracionesService, useValue: { getMias: () => of([]) } }]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ListaDeListasComponent);
+    fixture.detectChanges();
+    const textos = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('main button')).map(b => b.textContent?.trim());
+    expect(textos).not.toContain('Volver');
   });
 });

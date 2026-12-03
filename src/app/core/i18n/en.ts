@@ -328,6 +328,7 @@ export const en: Diccionario = {
     errorReportar: 'Could not report the comment.'
   },
   favoritos: {
+    misListas: 'My lists',
     titulo: 'My favorite lists',
     cargando: 'Loading your lists...',
     sinListas: "You don't have any saved lists yet.",
@@ -629,6 +630,12 @@ export const en: Diccionario = {
       mostrado: 'Country visible again.',
       sinImagen: 'No image',
       sinNombre: '(no name)',
+      guardaCiudadPrimero: 'Save the new city before adding another one.',
+      atraccionesBloqueadas: 'Save the city to be able to add its attractions.',
+      completaAtraccion: 'Complete the current attraction before adding another one.',
+      seccionesCiudad: 'City sections',
+      faltanN: '{{n}} missing',
+      atraccionCompleta: 'Complete',
       agregarAtraccion: 'Add attraction',
       quitarAtraccion: 'Remove attraction',
       confirmarQuitar: 'Remove the attraction "{{nombre}}"? It is deleted when you save.',

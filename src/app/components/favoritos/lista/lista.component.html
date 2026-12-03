@@ -1,5 +1,8 @@
 <main class="mx-auto mb-10 mt-24 w-[92%] max-w-[1000px] space-y-6 text-tinta sm:mb-12 sm:mt-28">
 
+  <!-- Fila superior: vuelve siempre a "Mis listas" (no al paso anterior del historial) -->
+  <a routerLink="/favoritos" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'favoritos.misListas' | translate }}</a>
+
   <app-titulo-lista
     class="block"
     *ngIf="lista"
@@ -39,10 +42,6 @@
         ></app-card>
       }
 
-    </div>
-
-    <div class="flex justify-center">
-      <button type="button" class="btn btn-primario px-6" (click)="volver()">{{ 'comun.volver' | translate }}</button>
     </div>
 
   </div>

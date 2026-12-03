@@ -78,7 +78,23 @@ export class AdminCatalogoComponent implements OnInit {
 
   original: Pais | null = null;
   borrador: Pais | null = null;
-  ciudadIndice = 0;
+  private _ciudadIndice = 0;
+  /** Pestaña de la ciudad abierta: sus datos o su lista de atracciones. */
+  pestana: 'ciudad' | 'atracciones' = 'atracciones';
+  /** Posición de la atracción desplegada en la lista (solo una a la vez); null si todas están plegadas. */
+  atraccionAbierta: number | null = null;
+
+  get ciudadIndice(): number { return this._ciudadIndice; }
+  /**
+   * Elegir una ciudad (por el selector o desde el código) deja todo plegado: ninguna atracción abierta y, según
+   * la ciudad, la pestaña que más se necesita: los datos si es nueva (hay que completarlos), las atracciones si ya existía.
+   */
+  set ciudadIndice(indice: number) {
+    this._ciudadIndice = indice;
+    this.atraccionAbierta = null;
+    const c = this.borrador?.ciudades?.[indice];
+    this.pestana = c && this.esNueva(c) ? 'ciudad' : 'atracciones';
+  }
   guardando = false;
   /** País al que se quiere pasar cuando hay cambios sin guardar (pide confirmación). */
   paisPendiente: Pais | null = null;
@@ -206,7 +222,7 @@ export class AdminCatalogoComponent implements OnInit {
 
   /** Agrega una ciudad vacía al borrador, la deja elegida y lleva el foco a su nombre. */
   agregarCiudad(): void {
-    if (!this.borrador) return;
+    if (!this.borrador || !this.puedeAgregarCiudad) return;
     const ciudad: Ciudad = { nombre: '', latitud: null, longitud: null, infoWikipedia: '', actividades: '', consejos: '', comentarios: '', atracciones: [], en: {} };
     this.ciudadesNuevas.add(ciudad);
     this.borrador.ciudades = [...(this.borrador.ciudades ?? []), ciudad];
@@ -261,6 +277,9 @@ export class AdminCatalogoComponent implements OnInit {
     if (primero) {
       this.feedback.error('admin.catalogo.faltanDatos');
       this.ciudadIndice = primero.ciudad;
+      // Se muestra el lugar del problema: la pestaña de datos de la ciudad o la atracción incompleta, desplegada.
+      this.pestana = primero.atraccion === null ? 'ciudad' : 'atracciones';
+      this.atraccionAbierta = primero.atraccion;
       // Espera a que Angular dibuje la ciudad y lleva el foco al primer campo marcado.
       setTimeout(() => {
         const campo = document.querySelector<HTMLElement>('#editor-pais .campo-faltante');
@@ -292,13 +311,37 @@ export class AdminCatalogoComponent implements OnInit {
     });
   }
 
+  /**
+   * Dice si se puede agregar otra atracción: la ciudad tiene que estar guardada (una ciudad nueva primero se
+   * completa y se guarda) y no puede haber otra atracción nueva o modificada que todavía esté incompleta.
+   * Así no se acumulan atracciones vacías.
+   */
+  get puedeAgregarAtraccion(): boolean {
+    const c = this.ciudad;
+    if (!c || this.esNueva(c)) return false;
+    return !(c.atracciones ?? []).some(a => this.hayQueRevisar(c, a) && this.datosFaltantes(a) > 0);
+  }
+
+  /** Dice si se puede agregar otra ciudad: no puede haber ya una ciudad nueva sin guardar. */
+  get puedeAgregarCiudad(): boolean {
+    return !(this.borrador?.ciudades ?? []).some(c => this.esNueva(c));
+  }
+
   agregarAtraccion(): void {
     const ciudad = this.ciudad;
-    if (!ciudad) return;
+    if (!ciudad || !this.puedeAgregarAtraccion) return;
     ciudad.atracciones = [...(ciudad.atracciones ?? []), {
       nombre: '', tipo: '', descripcion: '', imagen: '', ubicacion: { direccion: '', latitud: null, longitud: null }
     } as Atraccion];
-    setTimeout(() => document.getElementById(`atraccion-nombre-${(ciudad.atracciones?.length ?? 1) - 1}`)?.focus());
+    // La nueva queda desplegada (las demás, plegadas), a la vista y con el foco en su nombre.
+    const indice = ciudad.atracciones.length - 1;
+    this.pestana = 'atracciones';
+    this.atraccionAbierta = indice;
+    setTimeout(() => {
+      const nombre = document.getElementById(`atraccion-nombre-${indice}`);
+      nombre?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nombre?.focus({ preventScroll: true });
+    });
   }
 
   borrarAtraccion(): void {
@@ -307,6 +350,8 @@ export class AdminCatalogoComponent implements OnInit {
       ciudad.atracciones = ciudad.atracciones.filter((_, i) => i !== this.atraccionABorrar);
     }
     this.atraccionABorrar = null;
+    // Las posiciones se corrieron: se pliega todo para no dejar abierta otra atracción por error.
+    this.atraccionAbierta = null;
   }
 
   /**
@@ -363,6 +408,16 @@ export class AdminCatalogoComponent implements OnInit {
       default:
         return (a[campo] ?? '').trim() !== '';
     }
+  }
+
+  /** Despliega la atracción (y pliega la que estaba abierta); si ya estaba desplegada, la pliega. */
+  alternarAtraccion(indice: number): void {
+    this.atraccionAbierta = this.atraccionAbierta === indice ? null : indice;
+  }
+
+  /** Cuántos de los datos obligatorios le faltan a una atracción (para la etiqueta de su fila plegada). */
+  datosFaltantes(a: Atraccion): number {
+    return CAMPOS_OBLIGATORIOS.filter(campo => !this.cumple(a, campo)).length;
   }
 
   /** Para el formulario: true si ese dato es obligatorio, ya se intentó guardar y todavía no está completo. */
@@ -509,6 +564,9 @@ export class AdminCatalogoComponent implements OnInit {
     if (this.hayCambios && rota.pais.id !== this.original?.id) { this.paisPendiente = rota.pais; return; }
     if (rota.pais.id !== this.original?.id) this.abrir(rota.pais);
     this.ciudadIndice = Math.max(0, this.borrador?.ciudades?.findIndex(c => c.nombre === rota.ciudad) ?? 0);
+    // Deja desplegada la atracción con la imagen rota.
+    const indice = this.ciudad?.atracciones?.findIndex(a => a.nombre === rota.atraccion) ?? -1;
+    this.atraccionAbierta = indice >= 0 ? indice : null;
     setTimeout(() => document.getElementById('editor-pais')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 

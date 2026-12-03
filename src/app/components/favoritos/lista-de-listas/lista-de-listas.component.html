@@ -22,8 +22,4 @@
 
     <!-- Fase 3: ciudades parecidas a las guardadas y a las bien valoradas -->
     <app-recomendaciones *ngIf="!cargando && !errorCarga" class="block" [listas]="listasFav" [paises]="paises"></app-recomendaciones>
-
-    <div class="flex justify-center">
-      <button type="button" class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-solid border-marca bg-marca px-6 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:border-marca-oscuro hover:bg-marca-oscuro focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marca-foco motion-reduce:transition-none" (click)="volver()">{{ 'comun.volver' | translate }}</button>
-    </div>
   </main>

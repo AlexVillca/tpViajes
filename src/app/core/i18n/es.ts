@@ -330,6 +330,7 @@ export const es = {
     errorReportar: 'No se pudo reportar el comentario.'
   },
   favoritos: {
+    misListas: 'Mis listas',
     titulo: 'Mis listas favoritas',
     cargando: 'Cargando tus listas...',
     sinListas: 'Aún no tenés listas guardadas.',
@@ -631,6 +632,12 @@ export const es = {
       mostrado: 'País visible otra vez.',
       sinImagen: 'Sin imagen',
       sinNombre: '(sin nombre)',
+      guardaCiudadPrimero: 'Guardá la ciudad nueva antes de agregar otra.',
+      atraccionesBloqueadas: 'Guardá la ciudad para poder cargar sus atracciones.',
+      completaAtraccion: 'Completá la atracción actual antes de agregar otra.',
+      seccionesCiudad: 'Secciones de la ciudad',
+      faltanN: 'Faltan {{n}}',
+      atraccionCompleta: 'Completa',
       agregarAtraccion: 'Agregar atracción',
       quitarAtraccion: 'Quitar atracción',
       confirmarQuitar: '¿Quitar la atracción "{{nombre}}"? Se borra al guardar.',

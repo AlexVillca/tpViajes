@@ -76,6 +76,8 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
   it('agregar una ciudad la deja elegida, con el nombre editable; el de las ciudades guardadas no se puede cambiar', async () => {
     const { fixture, componente } = crear();
     const nombre = () => fixture.nativeElement.querySelector('#ciudad-nombre') as HTMLInputElement;
+    componente.pestana = 'ciudad'; // los datos de la ciudad están en su pestaña
+    fixture.detectChanges();
     // ngModel aplica "disabled" un instante después de dibujar: se espera a que termine.
     await fixture.whenStable();
     fixture.detectChanges();
@@ -114,6 +116,7 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
   it('al cambiar el link de una foto se borra el crédito de la foto anterior', async () => {
     const { fixture, componente } = crear();
     const coliseo = componente.ciudad!.atracciones![0];
+    componente.atraccionAbierta = 0; // el formulario de la atracción solo se ve desplegado
     Object.assign(coliseo, { imagen: 'assets/atracciones/coliseo.jpg', fuenteImagen: 'https://commons.wikimedia.org/wiki/File:Coliseo.jpg', creditoImagen: 'Autora · CC BY-SA 4.0' });
     fixture.detectChanges();
     await fixture.whenStable();
@@ -222,7 +225,9 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     fixture.detectChanges();
     const textos = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button')).map(b => b.textContent!.trim());
     expect(textos.filter(t => t === 'Vista previa').length).toBe(componente.ciudad!.atracciones!.length);
-    expect(textos).toContain('Vista previa de la ciudad');
+    componente.pestana = 'ciudad';
+    fixture.detectChanges();
+    expect(Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button')).map(b => b.textContent!.trim())).toContain('Vista previa de la ciudad');
     componente.agregarCiudad();
     componente.abrirVistaPrevia(null);
     expect(componente.vistaPrevia!.requeridos).toEqual(['nombre', 'latitud', 'longitud', 'atracciones']);
@@ -257,5 +262,169 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     componente.busqueda = 'italy';
     expect(componente.paisesFiltrados.length).toBe(1);
     idioma.cambiar('es');
+  });
+});
+
+describe('AdminCatalogoComponent - acordeón de atracciones y pestañas', () => {
+  const pais = (): Pais => ({
+    id: 'it', nombre: 'Italia', visible: true,
+    ciudades: [{
+      nombre: 'Roma', actividades: '', consejos: '', comentarios: '',
+      atracciones: [
+        { nombre: 'Coliseo', tipo: 'Monumento', descripcion: 'Anfiteatro.', imagen: 'https://x.test/a.jpg', ubicacion: { direccion: '', latitud: 41.89, longitud: 12.49 } },
+        { nombre: 'Foro', tipo: 'Ruinas', ubicacion: { direccion: '', latitud: null, longitud: null } }
+      ]
+    }]
+  });
+
+  function crear() {
+    const admin = jasmine.createSpyObj('AdminService', ['actualizarPais']);
+    TestBed.configureTestingModule({
+      imports: [AdminCatalogoComponent],
+      providers: [proveerTraducciones(),
+        { provide: PaisesService, useValue: { getPaises: () => of([pais()]) } },
+        { provide: AdminService, useValue: admin },
+        { provide: FeedbackService, useValue: jasmine.createSpyObj('FeedbackService', ['success', 'error']) }]
+    });
+    const fixture = TestBed.createComponent(AdminCatalogoComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.abrir(fixture.componentInstance.paises[0]);
+    fixture.detectChanges();
+    return { fixture, componente: fixture.componentInstance };
+  }
+  const el = (f: { nativeElement: HTMLElement }, css: string) => f.nativeElement.querySelector(css);
+
+  it('una ciudad existente abre en sus atracciones, todas plegadas: no hay formularios a la vista', () => {
+    const { fixture, componente } = crear();
+    expect(componente.pestana).toBe('atracciones');
+    expect(componente.atraccionAbierta).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('#panel-atracciones li').length).toBe(2);
+    expect(el(fixture, '#atraccion-panel-0')).toBeNull();
+    expect(el(fixture, '#ciudad-nombre')).toBeNull();
+  });
+
+  it('cada fila muestra si la atracción está completa o cuántos datos le faltan', () => {
+    const { fixture } = crear();
+    const filas = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#panel-atracciones li'));
+    expect(filas[0].textContent).toContain('Completa');
+    expect(filas[1].textContent).toContain('Faltan 4');
+  });
+
+  it('solo una atracción está desplegada a la vez; tocar la abierta la pliega', () => {
+    const { fixture, componente } = crear();
+    componente.alternarAtraccion(0);
+    fixture.detectChanges();
+    expect(el(fixture, '#atraccion-panel-0')).not.toBeNull();
+    componente.alternarAtraccion(1);
+    fixture.detectChanges();
+    expect(el(fixture, '#atraccion-panel-0')).toBeNull();
+    expect(el(fixture, '#atraccion-panel-1')).not.toBeNull();
+    (fixture.nativeElement.querySelector('[aria-controls="atraccion-panel-1"]') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el(fixture, '#atraccion-panel-1')).toBeNull();
+  });
+
+  it('agregar una atracción la deja desplegada y pliega las otras', () => {
+    const { fixture, componente } = crear();
+    componente.alternarAtraccion(0);
+    componente.agregarAtraccion();
+    fixture.detectChanges();
+    expect(componente.atraccionAbierta).toBe(2);
+    expect(el(fixture, '#atraccion-panel-2')).not.toBeNull();
+    expect(el(fixture, '#atraccion-panel-0')).toBeNull();
+  });
+
+  it('una ciudad nueva abre en sus datos; al volver a una existente, en sus atracciones', () => {
+    const { fixture, componente } = crear();
+    componente.agregarCiudad();
+    fixture.detectChanges();
+    expect(componente.pestana).toBe('ciudad');
+    expect(el(fixture, '#ciudad-nombre')).not.toBeNull();
+    componente.ciudadIndice = 0;
+    fixture.detectChanges();
+    expect(componente.pestana).toBe('atracciones');
+  });
+
+  it('las pestañas cambian entre los datos de la ciudad y sus atracciones', () => {
+    const { fixture } = crear();
+    (fixture.nativeElement.querySelector('#pestana-ciudad') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el(fixture, '#panel-ciudad')).not.toBeNull();
+    expect(el(fixture, '#panel-atracciones')).toBeNull();
+    (fixture.nativeElement.querySelector('#pestana-atracciones') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el(fixture, '#panel-atracciones')).not.toBeNull();
+  });
+
+  it('al guardar con una atracción incompleta, la despliega para mostrar el campo a completar', () => {
+    const { fixture, componente } = crear();
+    componente.agregarAtraccion();
+    componente.pestana = 'ciudad';
+    componente.alternarAtraccion(0); // mira otra cosa: guardar tiene que llevarlo a la atracción incompleta
+    componente.guardar();
+    fixture.detectChanges();
+    expect(componente.pestana).toBe('atracciones');
+    expect(componente.atraccionAbierta).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('#atraccion-panel-2 .campo-faltante').length).toBeGreaterThan(0);
+  });
+
+  it('quitar una atracción pliega todo (las posiciones se corren)', () => {
+    const { componente } = crear();
+    componente.alternarAtraccion(1);
+    componente.atraccionABorrar = 0;
+    componente.borrarAtraccion();
+    expect(componente.atraccionAbierta).toBeNull();
+    expect(componente.ciudad!.atracciones!.length).toBe(1);
+  });
+
+  it('no deja acumular atracciones vacías: con una nueva incompleta, "Agregar atracción" queda bloqueado', () => {
+    const { fixture, componente } = crear();
+    expect(componente.puedeAgregarAtraccion).toBeTrue(); // "Foro" está incompleta pero ya estaba guardada: no cuenta
+    componente.agregarAtraccion();
+    fixture.detectChanges();
+    expect(componente.puedeAgregarAtraccion).toBeFalse();
+    componente.agregarAtraccion();
+    componente.agregarAtraccion();
+    expect(componente.ciudad!.atracciones!.length).toBe(3);
+    const boton = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Agregar atracción')!;
+    expect(boton.disabled).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Completá la atracción actual antes de agregar otra.');
+  });
+
+  it('al completar la atracción nueva se puede agregar otra', () => {
+    const { componente } = crear();
+    componente.agregarAtraccion();
+    const nueva = componente.ciudad!.atracciones![2];
+    Object.assign(nueva, { nombre: 'Panteón', tipo: 'Templo', descripcion: 'Antiguo templo.', imagen: 'https://x.test/p.jpg', ubicacion: { direccion: '', latitud: 41.89, longitud: 12.47 } });
+    expect(componente.puedeAgregarAtraccion).toBeTrue();
+    componente.agregarAtraccion();
+    expect(componente.ciudad!.atracciones!.length).toBe(4);
+  });
+
+  it('mientras la ciudad es nueva, la pestaña de atracciones está inhabilitada y no se pueden agregar atracciones ni otra ciudad', () => {
+    const { fixture, componente } = crear();
+    componente.agregarCiudad();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#pestana-atracciones') as HTMLButtonElement).disabled).toBeTrue();
+    expect(componente.puedeAgregarAtraccion).toBeFalse();
+    componente.agregarAtraccion();
+    expect(componente.ciudad!.atracciones!.length).toBe(0);
+    const total = componente.borrador!.ciudades!.length;
+    componente.agregarCiudad();
+    expect(componente.borrador!.ciudades!.length).toBe(total);
+    const botonCiudad = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Agregar ciudad')!;
+    expect(botonCiudad.disabled).toBeTrue();
+  });
+
+  it('con la ciudad ya guardada, la pestaña de atracciones se habilita', () => {
+    const { fixture } = crear();
+    expect((fixture.nativeElement.querySelector('#pestana-atracciones') as HTMLButtonElement).disabled).toBeFalse();
+  });
+
+  it('la lista de atracciones tiene alto máximo y barra de desplazamiento', () => {
+    const { fixture } = crear();
+    const lista = fixture.nativeElement.querySelector('#panel-atracciones ul') as HTMLElement;
+    expect(lista.classList).toContain('overflow-y-auto');
+    expect(lista.className).toContain('max-h-');
   });
 });
