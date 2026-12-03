@@ -1,3 +1,4 @@
+import { marcarViajeNuevo } from '../../../core/utils/viaje-nuevo.util';
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -46,7 +47,7 @@ export class ListaViajesComponent implements OnInit {
     if (!nombre || this.creando || this.viajes.length >= MAX_VIAJES) return;
     this.creando = true;
     this.viajesService.crearViaje(nombre).subscribe({
-      next: viaje => this.router.navigate(['/viajes', viaje.id], { state: { nuevo: true } }),
+      next: viaje => { marcarViajeNuevo(viaje.id); this.router.navigate(['/viajes', viaje.id]); },
       error: (e: Error) => { this.creando = false; this.feedback.error(e.message); }
     });
   }

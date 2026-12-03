@@ -1,3 +1,4 @@
+import { esViajeNuevo, olvidarViajeNuevo } from '../../../core/utils/viaje-nuevo.util';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
@@ -19,6 +20,8 @@ describe('ListaViajesComponent', () => {
     fixture.detectChanges();
     fixture.componentInstance.nombreNuevo = 'Nuevo';
     fixture.componentInstance.crear();
-    expect(router.navigate).toHaveBeenCalledWith(['/viajes', 'v9'], { state: { nuevo: true } });
+    expect(router.navigate).toHaveBeenCalledWith(['/viajes', 'v9']);
+    expect(esViajeNuevo('v9')).toBeTrue();
+    olvidarViajeNuevo();
   });
 });
