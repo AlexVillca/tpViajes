@@ -30,7 +30,7 @@
     <aside class="lg:sticky lg:top-[88px] lg:w-[260px] lg:shrink-0" [attr.aria-label]="'admin.catalogo.paises' | translate">
       <label class="sr-only" for="buscar-pais-admin">{{ 'admin.catalogo.buscar' | translate }}</label>
       <input id="buscar-pais-admin" type="search" class="campo mb-2 w-full" [(ngModel)]="busqueda" [placeholder]="'admin.catalogo.buscar' | translate" />
-      <ul class="m-0 max-h-[40vh] list-none overflow-y-auto rounded-2xl border border-solid border-superficie-linea bg-white/80 p-1.5 lg:max-h-[calc(100vh-160px)]">
+      <ul class="m-0 max-h-[40vh] list-none overflow-y-auto rounded-2xl border border-solid border-superficie-linea bg-fondo/80 p-1.5 lg:max-h-[calc(100vh-160px)]">
         @for (p of paisesFiltrados; track p.id) {
           <li>
             <button type="button" (click)="elegir(p)" [attr.aria-current]="original?.id === p.id ? 'true' : null"
@@ -63,7 +63,7 @@
           </div>
 
           <!-- Datos del país: cada texto en español y en inglés, uno al lado del otro -->
-          <details class="mb-5 rounded-xl border border-solid border-superficie-linea bg-white/70 px-4 py-2">
+          <details class="mb-5 rounded-xl border border-solid border-superficie-linea bg-fondo/70 px-4 py-2">
             <summary class="cursor-pointer py-1 text-sm font-semibold">{{ 'admin.catalogo.datosPais' | translate }}</summary>
             <p class="m-0 mt-2 text-xs text-tinta-suave">{{ 'admin.catalogo.ayudaIdiomas' | translate }}</p>
             @for (campo of camposPais; track campo) {
@@ -117,7 +117,7 @@
           </div>
 
           @if (ciudad; as c) {
-            <section class="mb-5 rounded-xl border border-solid border-superficie-linea bg-white/70 px-4 py-3" aria-labelledby="titulo-datos-ciudad">
+            <section class="mb-5 rounded-xl border border-solid border-superficie-linea bg-fondo/70 px-4 py-3" aria-labelledby="titulo-datos-ciudad">
               <h3 id="titulo-datos-ciudad" class="m-0 text-base font-bold">{{ 'admin.catalogo.datosCiudad' | translate }}</h3>
               <fieldset class="m-0 mt-3 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2">
                 <legend class="mb-1 p-0 text-sm font-semibold">{{ 'admin.campos.nombre' | translate }}</legend>
@@ -150,7 +150,7 @@
             <h3 class="m-0 mb-3 text-base font-bold">{{ 'admin.catalogo.atracciones' | translate }}</h3>
             <ul class="m-0 list-none space-y-4 p-0">
               @for (a of c.atracciones; track i; let i = $index) {
-                <li class="rounded-xl border border-solid border-superficie-linea bg-white px-4 py-4">
+                <li class="rounded-xl border border-solid border-superficie-linea bg-fondo px-4 py-4">
                   <div class="grid gap-3 md:grid-cols-[180px_1fr]">
                     <div>
                       @if (a.imagen) {
@@ -218,7 +218,7 @@
         </div>
 
         <!-- Barra de guardado -->
-        <div class="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-solid border-superficie-linea bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+        <div class="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-solid border-superficie-linea bg-fondo/95 px-4 py-3 shadow-lg backdrop-blur">
           <span class="mr-auto text-sm" [ngClass]="hayCambios ? 'font-semibold text-tinta' : 'text-tinta-suave'" aria-live="polite">
             {{ (hayCambios ? 'admin.catalogo.sinGuardar' : 'admin.catalogo.alDia') | translate }}
           </span>

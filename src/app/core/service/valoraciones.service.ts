@@ -18,6 +18,13 @@ export class ValoracionesService {
     );
   }
 
+  /** Todas las valoraciones (las usa "Te puede gustar" para encontrar las de la cuenta). */
+  getTodas(): Observable<Valoracion[]> {
+    return this.http.get<Valoracion[]>(this.apiUrl).pipe(
+      catchError(error => buildHttpError(error, 'mensajes.cargarValoraciones'))
+    );
+  }
+
   /** Crea la valoración del usuario o, si ya tenía una, cambia su puntaje. */
   valorar(ciudad: string, paisId: string, puntaje: number, existente?: Valoracion): Observable<Valoracion> {
     const pedido = existente?.id

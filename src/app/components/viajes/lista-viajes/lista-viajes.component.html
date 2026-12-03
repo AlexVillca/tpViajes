@@ -1,0 +1,53 @@
+<main class="contenedor-pagina mb-10 mt-24 space-y-6 text-tinta sm:mt-28" aria-labelledby="viajes-titulo">
+  <header class="flex items-center gap-4">
+    <span class="h-10 w-1 shrink-0 rounded-full bg-gradient-to-b from-marca-logo to-acento" aria-hidden="true"></span>
+    <div class="min-w-0">
+      <h1 id="viajes-titulo" class="m-0 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{{ 'viajes.titulo' | translate }}</h1>
+      <p class="m-0 mt-1 text-sm text-tinta-suave sm:text-base">{{ 'viajes.ayuda' | translate }}</p>
+    </div>
+  </header>
+
+  <form class="panel flex flex-col gap-3 sm:flex-row sm:items-end" (ngSubmit)="crear()">
+    <label class="min-w-0 flex-1">
+      <span class="etiqueta mb-1">{{ 'viajes.nuevo' | translate }}</span>
+      <input class="campo" name="nombre" maxlength="80" autocomplete="off" [(ngModel)]="nombreNuevo" [placeholder]="'viajes.nuevoEjemplo' | translate" />
+    </label>
+    <button type="submit" class="btn btn-primario" [disabled]="!nombreNuevo.trim() || creando || viajes.length >= maxViajes">
+      <i class="material-icons text-lg" aria-hidden="true">add</i>{{ 'viajes.crear' | translate }}
+    </button>
+  </form>
+  @if (viajes.length >= maxViajes) {
+    <p class="m-0 text-sm text-tinta-suave" role="status">{{ 'viajes.maximo' | translate: { n: maxViajes } }}</p>
+  }
+
+  @if (cargando) {
+    <div class="panel flex justify-center"><div class="estado" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'comun.cargando' | translate }}</div></div>
+  } @else if (error) {
+    <p class="aviso-error" role="alert">{{ error | translate }}</p>
+  } @else if (!viajes.length) {
+    <p class="panel m-0 text-center text-sm leading-relaxed text-tinta-suave" role="status">{{ 'viajes.sinViajes' | translate }}</p>
+  } @else {
+    <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      @for (v of viajes; track v.id) {
+        <li class="flex min-w-0 flex-col gap-2 rounded-2xl border border-solid border-superficie-linea bg-fondo/90 p-5 shadow-sm">
+          <h2 class="m-0 break-words text-lg font-bold [overflow-wrap:anywhere]">{{ v.nombre }}</h2>
+          <p class="m-0 text-sm text-tinta-suave">{{ 'viajes.resumen' | translate: { dias: v.dias.length, atracciones: cantidadAtracciones(v) } }}</p>
+          @if (v.actualizado) {
+            <p class="m-0 text-xs text-tinta-suave">{{ 'viajes.actualizado' | translate: { fecha: (v.actualizado | fecha) } }}</p>
+          }
+          <div class="mt-auto flex flex-wrap gap-2 pt-2">
+            <a class="btn btn-primario" [routerLink]="['/viajes', v.id]" [attr.aria-label]="'viajes.abrirViaje' | translate: { nombre: v.nombre }">{{ 'viajes.abrir' | translate }}</a>
+            <button type="button" class="btn btn-secundario" (click)="aBorrar = v" [attr.aria-label]="'viajes.borrarViaje' | translate: { nombre: v.nombre }">{{ 'comun.eliminar' | translate }}</button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+
+  <app-pop-up-confirmar *ngIf="aBorrar"
+    [texto]="'viajes.confirmarBorrar'"
+    [parametros]="{ nombre: aBorrar.nombre }"
+    (confirmar)="borrar()"
+    (cancelar)="aBorrar = null">
+  </app-pop-up-confirmar>
+</main>

@@ -21,6 +21,10 @@ export const routes: Routes = [
   { path: 'Juego', loadComponent: () => import('./game/game.component').then(m => m.GameComponent) },
   { path: 'ranking', loadComponent: () => import('./components/ranking/ranking.component').then(m => m.RankingComponent) },
   { path: 'favoritos', canActivate: [authGuard], loadComponent: () => import('./components/favoritos/lista-de-listas/lista-de-listas.component').then(m => m.ListaDeListasComponent) },
+  // Fase 3: planificador de viajes y mapa de países visitados (con sesión).
+  { path: 'viajes', canActivate: [authGuard], loadComponent: () => import('./components/viajes/lista-viajes/lista-viajes.component').then(m => m.ListaViajesComponent) },
+  { path: 'viajes/:id', canActivate: [authGuard], loadComponent: () => import('./components/viajes/viaje-detalle/viaje-detalle.component').then(m => m.ViajeDetalleComponent) },
+  { path: 'mi-mapa', canActivate: [authGuard], loadComponent: () => import('./components/mi-mapa/mi-mapa.component').then(m => m.MiMapaComponent) },
   { path: 'listaCiudadesComp/:idLista', canActivate: [authGuard], loadComponent: () => import('./components/favoritos/lista/lista.component').then(m => m.ListaComponent) },
   { path: 'contact', loadComponent: () => import('./components/home/contact-us/contact-us.component').then(m => m.ContactUsComponent) },
   { path: 'about', loadComponent: () => import('./components/home/about-us/about-us.component').then(m => m.AboutUsComponent) },

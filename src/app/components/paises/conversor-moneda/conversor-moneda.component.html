@@ -10,7 +10,7 @@
       <div class="flex min-w-0 flex-col gap-2">
         <label class="text-xs font-semibold uppercase tracking-wide text-tinta-suave" for="monto">{{ 'conversor.monto' | translate }}</label>
         <input
-          class="min-h-11 w-full min-w-0 rounded-xl border border-solid border-superficie-borde bg-white px-3 py-2 text-base text-tinta transition-colors hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none"
+          class="min-h-11 w-full min-w-0 rounded-xl border border-solid border-superficie-borde bg-fondo px-3 py-2 text-base text-tinta transition-colors hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none"
           id="monto"
           type="number"
           min="0"
@@ -21,7 +21,7 @@
       <div class="flex min-w-0 flex-col gap-2">
         <label class="text-xs font-semibold uppercase tracking-wide text-tinta-suave" for="base">{{ 'conversor.origen' | translate }}</label>
         <select
-          class="min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-solid border-superficie-borde bg-white px-3 py-2 text-base text-tinta transition-colors hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none"
+          class="min-h-11 w-full min-w-0 cursor-pointer rounded-xl border border-solid border-superficie-borde bg-fondo px-3 py-2 text-base text-tinta transition-colors hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none"
           id="base"
           [(ngModel)]="baseSeleccionada"
           (ngModelChange)="cargarTasas()">
@@ -31,7 +31,7 @@
 
       <div class="text-center text-xl font-bold text-marca sm:col-span-2" aria-hidden="true">=</div>
 
-      <div class="flex min-w-0 flex-col gap-2 rounded-xl border border-solid border-superficie-borde bg-white p-4 sm:col-span-2" role="status" aria-live="polite" aria-atomic="true">
+      <div class="flex min-w-0 flex-col gap-2 rounded-xl border border-solid border-superficie-borde bg-fondo p-4 sm:col-span-2" role="status" aria-live="polite" aria-atomic="true">
         <span class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ 'conversor.en' | translate: { moneda: monedaDestino } }}</span>
         <span class="break-words text-xl font-bold tabular-nums text-marca sm:text-2xl" *ngIf="!cargando && !error && resultado !== null">
           {{ resultado | numero: '1.2-2' }} {{ monedaDestino }}

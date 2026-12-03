@@ -6,6 +6,7 @@ import { ListaDeListasComponent } from './lista-de-listas.component';
 import { UsuariosService } from '../../../core/service/usuarios.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { PaisesService } from '../../../core/service/paises.service';
+import { ValoracionesService } from '../../../core/service/valoraciones.service';
 import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
 
 describe('ListaDeListasComponent - video decorativo', () => {
@@ -23,7 +24,9 @@ describe('ListaDeListasComponent - video decorativo', () => {
         { provide: UsuariosService, useValue: {
           obtenerListasFav: () => of([{ idLista: 'viaje', nombreLista: 'Viaje', listaCiudades: [] }])
         } },
-        { provide: PaisesService, useValue: { getPaises: () => of([]) } }
+        { provide: PaisesService, useValue: { getPaises: () => of([]) } },
+        // "Te puede gustar" (debajo de las listas) pide las valoraciones.
+        { provide: ValoracionesService, useValue: { getTodas: () => of([]) } }
       ]
     }).compileComponents();
     router = TestBed.inject(Router);
@@ -72,7 +75,8 @@ describe('ListaDeListasComponent - suscripción a la sesión', () => {
       providers: [proveerTraducciones(), provideRouter([]),
         { provide: IdUsuarioService, useValue: { id$: sesion$ } },
         { provide: UsuariosService, useValue: { obtenerListasFav } },
-        { provide: PaisesService, useValue: { getPaises: () => of([]) } }]
+        { provide: PaisesService, useValue: { getPaises: () => of([]) } },
+        { provide: ValoracionesService, useValue: { getTodas: () => of([]) } }]
     });
     const fixture = TestBed.createComponent(ListaDeListasComponent);
     fixture.detectChanges();

@@ -11,6 +11,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bruno+Ace&family=Press+Start+2P&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <meta name="color-scheme" content="light dark">
+  <!-- Aplica el modo oscuro antes de que arranque Angular (si se eligió, o si el sistema lo pide), para que la
+       página no se vea clara un instante. Después lo maneja TemaService. -->
+  <script>
+    try {
+      var tema = localStorage.getItem('deruta_tema');
+      if (tema === 'oscuro' || (tema !== 'claro' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('oscuro');
+      }
+    } catch (e) { /* sin almacenamiento: queda el modo claro */ }
+  </script>
 </head>
 <body>
   <app-root></app-root>

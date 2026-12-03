@@ -5,10 +5,98 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ----- Colores: modo claro y modo oscuro -----
+   Cada color de tailwind.config.js lee una de estas variables (tres canales R G B, para que funcionen las
+   opacidades). El modo oscuro se activa con la clase "oscuro" en <html> y solo cambia los textos, las
+   superficies, el fondo del cielo y las cajas de error: la marca y los botones mantienen sus colores. */
+@layer base {
+  :root {
+    --fondo: 255 255 255; /* #ffffff */
+    --tinta: 18 58 83; /* #123a53 */
+    --tinta-media: 54 92 112; /* #365c70 */
+    --tinta-suave: 65 98 119; /* #416277 */
+    --tinta-tenue: 82 113 131; /* #527183 */
+    --tinta-placeholder: 100 126 141; /* #647e8d */
+    --marca: 22 133 168; /* #1685a8 */
+    --marca-oscuro: 18 107 155; /* #126b9b */
+    --marca-profundo: 13 87 126; /* #0d577e */
+    --marca-foco: 8 125 155; /* #087d9b */
+    --marca-texto: 23 108 141; /* #176c8d */
+    --marca-logo: 30 133 187; /* #1E85BB */
+    --acento: 20 184 179; /* #14b8b3 */
+    --acento-medio: 20 158 174; /* #149eae */
+    --acento-claro: 94 234 212; /* #5eead4 */
+    --superficie: 240 250 251; /* #f0fafb */
+    --superficie-clara: 231 246 248; /* #e7f6f8 */
+    --superficie-turquesa: 217 242 245; /* #d9f2f5 */
+    --superficie-hover: 213 239 242; /* #d5eff2 */
+    --superficie-spinner: 213 235 241; /* #d5ebf1 */
+    --superficie-linea: 217 234 240; /* #d9eaf0 */
+    --superficie-borde: 204 228 236; /* #cce4ec */
+    --superficie-resalte: 184 227 230; /* #b8e3e6 */
+    --cielo: 155 201 216; /* #9bc9d8 */
+    --cielo-claro: 180 217 229; /* #b4d9e5 */
+    --cielo-oscuro: 117 182 194; /* #75b6c2 */
+    --exito: 31 122 31; /* #1f7a1f */
+    --exito-vivo: 40 167 69; /* #28a745 */
+    --peligro: 180 35 24; /* #b42318 */
+    --peligro-oscuro: 157 41 31; /* #9d291f */
+    --peligro-vivo: 220 53 69; /* #dc3545 */
+    --peligro-fondo: 255 244 242; /* #fff4f2 */
+    --peligro-borde: 243 199 194; /* #f3c7c2 */
+  }
+
+  :root.oscuro {
+    color-scheme: dark; /* barras de desplazamiento y controles del navegador oscuros */
+    --fondo: 16 30 40;
+    --tinta: 230 241 245;
+    --tinta-media: 196 216 225;
+    --tinta-suave: 168 194 206;
+    --tinta-tenue: 146 174 188;
+    --tinta-placeholder: 124 152 166;
+    --marca-foco: 94 200 230;
+    --marca-texto: 110 200 230;
+    --superficie: 22 41 53;
+    --superficie-clara: 26 48 61;
+    --superficie-turquesa: 24 56 66;
+    --superficie-hover: 33 62 77;
+    --superficie-spinner: 40 70 86;
+    --superficie-linea: 38 64 78;
+    --superficie-borde: 52 82 98;
+    --superficie-resalte: 44 92 102;
+    --cielo: 13 32 44;
+    --cielo-claro: 19 43 57;
+    --cielo-oscuro: 9 24 33;
+    --peligro-fondo: 58 24 24;
+    --peligro-borde: 110 45 42;
+  }
+
+  /* En el modo oscuro, los tonos oscuros de la marca y de los avisos no se leen como texto sobre un fondo
+     oscuro: cuando se usan como color de letra, pasan a su versión clara. Como fondo de botones no cambian. */
+  :root.oscuro .text-marca,
+  :root.oscuro .text-marca-oscuro,
+  :root.oscuro .text-marca-profundo {
+    color: rgb(var(--marca-texto));
+  }
+  :root.oscuro .text-peligro,
+  :root.oscuro .text-peligro-oscuro {
+    color: rgb(248 162 154);
+  }
+  :root.oscuro .text-exito {
+    color: rgb(111 211 138);
+  }
+}
+
+/* Letra de la opción activa sobre la perilla blanca de los interruptores del menú (idioma y tema): el mismo azul en los dos modos. */
+.texto-sobre-blanco {
+  color: #126b9b;
+}
+
+
 /* Piezas reutilizables de la interfaz. Cada una combina utilidades de Tailwind. */
 @layer components {
   .panel {
-    @apply rounded-3xl border border-solid border-white/80 bg-white/90 p-5 text-tinta shadow-[0_8px_30px_rgba(22,78,110,0.07)] sm:p-8;
+    @apply rounded-3xl border border-solid border-fondo/80 bg-fondo/90 p-5 text-tinta shadow-[0_8px_30px_rgba(22,78,110,0.07)] sm:p-8;
   }
 
   .btn {
@@ -20,7 +108,7 @@
   }
 
   .btn-secundario {
-    @apply border-superficie-borde bg-white text-marca-texto hover:border-acento-medio hover:bg-superficie-clara;
+    @apply border-superficie-borde bg-fondo text-marca-texto hover:border-acento-medio hover:bg-superficie-clara;
   }
 
   .btn-peligro {
@@ -32,7 +120,7 @@
   }
 
   .campo {
-    @apply min-h-12 w-full min-w-0 rounded-xl border border-solid border-superficie-borde bg-white px-4 py-3 text-base text-tinta transition-colors placeholder:text-tinta-placeholder hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none [&.ng-invalid.ng-touched]:border-peligro;
+    @apply min-h-12 w-full min-w-0 rounded-xl border border-solid border-superficie-borde bg-fondo px-4 py-3 text-base text-tinta transition-colors placeholder:text-tinta-placeholder hover:border-acento-medio focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco motion-reduce:transition-none [&.ng-invalid.ng-touched]:border-peligro;
   }
 
   .etiqueta {
@@ -52,7 +140,7 @@
   }
 
   .estado {
-    @apply m-0 flex flex-col items-center gap-3 rounded-2xl border border-solid border-white/80 bg-white/90 p-8 text-center text-sm font-semibold leading-relaxed text-tinta-suave shadow-sm;
+    @apply m-0 flex flex-col items-center gap-3 rounded-2xl border border-solid border-fondo/80 bg-fondo/90 p-8 text-center text-sm font-semibold leading-relaxed text-tinta-suave shadow-sm;
   }
 
   .spinner {
@@ -61,11 +149,11 @@
 
   /* Modales: quedan por encima del navbar (z 1000) y por debajo de los avisos (z 1500). */
   .modal-fondo {
-    @apply fixed inset-0 z-[1100] bg-tinta/50 backdrop-blur-sm;
+    @apply fixed inset-0 z-[1100] bg-tinta/50 backdrop-blur-sm dark:bg-black/60;
   }
 
   .modal {
-    @apply fixed left-1/2 top-1/2 z-[1101] max-h-[90vh] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-solid border-white/80 bg-white p-6 text-tinta shadow-[0_18px_60px_rgba(18,58,83,0.25)];
+    @apply fixed left-1/2 top-1/2 z-[1101] max-h-[90vh] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-solid border-fondo/80 bg-fondo p-6 text-tinta shadow-[0_18px_60px_rgba(18,58,83,0.25)];
   }
 
   /* Ancho común de las páginas anchas: coincide con el contenido del navbar y del footer. */

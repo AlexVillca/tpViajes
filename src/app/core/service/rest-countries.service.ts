@@ -38,6 +38,12 @@ interface RespuestaPaisV5 {
   }>;
   timezones?: string[];
   borders?: string[];
+  cars?: { driving_side?: string };
+  calling_codes?: string[];
+  tlds?: string[];
+  units?: { measurement_system?: string };
+  date?: { start_of_week?: string };
+  memberships?: { schengen?: boolean; eurozone?: boolean; eu?: boolean };
 }
 
 interface RespuestaLimitrofeV5 {
@@ -66,6 +72,25 @@ export interface PaisInfo {
   limitrofes: string[];
   /** Los mismos países con su nombre en inglés. */
   limitrofesEn: string[];
+  /** Datos prácticos para el viaje. Cada uno puede faltar si REST Countries no lo tiene. */
+  practicos?: DatosPracticos;
+}
+
+/** Datos prácticos de un país para quien viaja. */
+export interface DatosPracticos {
+  /** De qué lado se maneja: "right" o "left". */
+  manejo: string | null;
+  /** Prefijos telefónicos, sin el "+" (por ejemplo "54"). */
+  prefijos: string[];
+  /** Dominios de internet (por ejemplo ".ar"). */
+  dominios: string[];
+  /** Sistema de medidas: "metric" o "imperial". */
+  medidas: string | null;
+  /** Primer día de la semana: "monday", "sunday", "saturday"... */
+  inicioSemana: string | null;
+  schengen: boolean | null;
+  zonaEuro: boolean | null;
+  unionEuropea: boolean | null;
 }
 
 @Injectable({
@@ -95,7 +120,16 @@ export class RestCountriesService {
       'languages.name',
       'currencies.name',
       'timezones',
-      'borders'
+      'borders',
+      // Datos prácticos (Fase 3)
+      'cars.driving_side',
+      'calling_codes',
+      'tlds',
+      'units.measurement_system',
+      'date.start_of_week',
+      'memberships.schengen',
+      'memberships.eurozone',
+      'memberships.eu'
     ].join(',');
 
     return this.http
@@ -131,7 +165,17 @@ export class RestCountriesService {
         : [],
       zonasHorarias: resp.timezones ?? [],
       limitrofes: [],
-      limitrofesEn: []
+      limitrofesEn: [],
+      practicos: {
+        manejo: resp.cars?.driving_side ?? null,
+        prefijos: resp.calling_codes ?? [],
+        dominios: resp.tlds ?? [],
+        medidas: resp.units?.measurement_system ?? null,
+        inicioSemana: resp.date?.start_of_week ?? null,
+        schengen: resp.memberships?.schengen ?? null,
+        zonaEuro: resp.memberships?.eurozone ?? null,
+        unionEuropea: resp.memberships?.eu ?? null
+      }
     };
 
     if (!resp.borders || resp.borders.length === 0) {

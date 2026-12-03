@@ -24,7 +24,7 @@
     id="buscador-opciones"
     role="listbox"
     [attr.aria-label]="'buscador.resultados' | translate"
-    class="absolute left-0 right-0 top-full z-20 m-0 mt-2 max-h-80 list-none overflow-y-auto rounded-2xl border border-solid border-superficie-borde bg-white p-1.5 shadow-[0_18px_40px_rgba(18,58,83,0.18)]"
+    class="absolute left-0 right-0 top-full z-20 m-0 mt-2 max-h-80 list-none overflow-y-auto rounded-2xl border border-solid border-superficie-borde bg-fondo p-1.5 shadow-[0_18px_40px_rgba(18,58,83,0.18)]"
     [class.hidden]="!abierto || sugerencias.length === 0"
   >
     @for (opcion of sugerencias; track opcion.id; let i = $index) {

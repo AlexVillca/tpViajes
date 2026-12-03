@@ -1,62 +1,68 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  // Modo oscuro: las clases "dark:" se aplican cuando <html> tiene la clase "oscuro" (la pone TemaService).
+  darkMode: ['selector', '.oscuro'],
   content: ['./src/**/*.{html,ts}'],
   theme: {
     extend: {
       fontFamily: {
         sans: ['Roboto', 'sans-serif']
       },
+      // Cada color lee una variable CSS con sus tres canales (R G B), definida en src/styles.css: así siguen
+      // funcionando las opacidades ("bg-marca/50") y el modo oscuro solo cambia el valor de la variable.
       colors: {
+        // Fondo de paneles, tarjetas, campos y ventanas (blanco en el modo claro).
+        fondo: 'rgb(var(--fondo) / <alpha-value>)',
         // Textos
         tinta: {
-          DEFAULT: '#123a53',
-          media: '#365c70',
-          suave: '#416277',
-          tenue: '#527183',
-          placeholder: '#647e8d'
+          DEFAULT: 'rgb(var(--tinta) / <alpha-value>)',
+          media: 'rgb(var(--tinta-media) / <alpha-value>)',
+          suave: 'rgb(var(--tinta-suave) / <alpha-value>)',
+          tenue: 'rgb(var(--tinta-tenue) / <alpha-value>)',
+          placeholder: 'rgb(var(--tinta-placeholder) / <alpha-value>)'
         },
         // Azul principal de la marca
         marca: {
-          DEFAULT: '#1685a8',
-          oscuro: '#126b9b',
-          profundo: '#0d577e',
-          foco: '#087d9b',
-          texto: '#176c8d',
-          logo: '#1E85BB'
+          DEFAULT: 'rgb(var(--marca) / <alpha-value>)',
+          oscuro: 'rgb(var(--marca-oscuro) / <alpha-value>)',
+          profundo: 'rgb(var(--marca-profundo) / <alpha-value>)',
+          foco: 'rgb(var(--marca-foco) / <alpha-value>)',
+          texto: 'rgb(var(--marca-texto) / <alpha-value>)',
+          logo: 'rgb(var(--marca-logo) / <alpha-value>)'
         },
         // Turquesa de acento
         acento: {
-          DEFAULT: '#14b8b3',
-          medio: '#149eae',
-          claro: '#5eead4'
+          DEFAULT: 'rgb(var(--acento) / <alpha-value>)',
+          medio: 'rgb(var(--acento-medio) / <alpha-value>)',
+          claro: 'rgb(var(--acento-claro) / <alpha-value>)'
         },
         // Fondos y bordes claros de paneles, tarjetas y campos
         superficie: {
-          DEFAULT: '#f0fafb',
-          clara: '#e7f6f8',
-          turquesa: '#d9f2f5',
-          hover: '#d5eff2',
-          spinner: '#d5ebf1',
-          linea: '#d9eaf0',
-          borde: '#cce4ec',
-          resalte: '#b8e3e6'
+          DEFAULT: 'rgb(var(--superficie) / <alpha-value>)',
+          clara: 'rgb(var(--superficie-clara) / <alpha-value>)',
+          turquesa: 'rgb(var(--superficie-turquesa) / <alpha-value>)',
+          hover: 'rgb(var(--superficie-hover) / <alpha-value>)',
+          spinner: 'rgb(var(--superficie-spinner) / <alpha-value>)',
+          linea: 'rgb(var(--superficie-linea) / <alpha-value>)',
+          borde: 'rgb(var(--superficie-borde) / <alpha-value>)',
+          resalte: 'rgb(var(--superficie-resalte) / <alpha-value>)'
         },
         // Degradado del fondo general cuando no hay video
         cielo: {
-          DEFAULT: '#9bc9d8',
-          claro: '#b4d9e5',
-          oscuro: '#75b6c2'
+          DEFAULT: 'rgb(var(--cielo) / <alpha-value>)',
+          claro: 'rgb(var(--cielo-claro) / <alpha-value>)',
+          oscuro: 'rgb(var(--cielo-oscuro) / <alpha-value>)'
         },
         exito: {
-          DEFAULT: '#1f7a1f',
-          vivo: '#28a745'
+          DEFAULT: 'rgb(var(--exito) / <alpha-value>)',
+          vivo: 'rgb(var(--exito-vivo) / <alpha-value>)'
         },
         peligro: {
-          DEFAULT: '#b42318',
-          oscuro: '#9d291f',
-          vivo: '#dc3545',
-          fondo: '#fff4f2',
-          borde: '#f3c7c2'
+          DEFAULT: 'rgb(var(--peligro) / <alpha-value>)',
+          oscuro: 'rgb(var(--peligro-oscuro) / <alpha-value>)',
+          vivo: 'rgb(var(--peligro-vivo) / <alpha-value>)',
+          fondo: 'rgb(var(--peligro-fondo) / <alpha-value>)',
+          borde: 'rgb(var(--peligro-borde) / <alpha-value>)'
         }
       },
       keyframes: {

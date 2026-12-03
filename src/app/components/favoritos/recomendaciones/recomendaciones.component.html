@@ -1,0 +1,30 @@
+<section class="panel" aria-labelledby="recomendaciones-titulo">
+  <h2 id="recomendaciones-titulo" class="m-0 text-xl font-bold sm:text-2xl">{{ 'recomendaciones.titulo' | translate }}</h2>
+  <p class="m-0 mb-4 mt-1 text-sm text-tinta-suave">{{ 'recomendaciones.ayuda' | translate }}</p>
+
+  @if (cargando) {
+    <div class="estado" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'comun.cargando' | translate }}</div>
+  } @else if (sinGustos) {
+    <p class="m-0 rounded-xl border border-solid border-superficie-linea bg-superficie p-4 text-sm leading-relaxed text-tinta-suave">{{ 'recomendaciones.sinGustos' | translate }}</p>
+  } @else if (!recomendaciones.length) {
+    <p class="m-0 rounded-xl border border-solid border-superficie-linea bg-superficie p-4 text-sm leading-relaxed text-tinta-suave">{{ 'recomendaciones.sinResultados' | translate }}</p>
+  } @else {
+    <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      @for (r of recomendaciones; track r.pais.id + r.ciudad.nombre) {
+        <li class="m-0 min-w-0">
+          <button type="button" class="group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-solid border-superficie-linea bg-fondo p-0 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marca-foco motion-reduce:transition-none"
+            (click)="abrir(r)" [attr.aria-label]="'recomendaciones.abrir' | translate: { ciudad: (r.ciudad | dato:'nombre'), pais: (r.pais | dato:'nombre') }">
+            <img class="block aspect-[16/10] w-full bg-superficie object-cover" [src]="r.imagen || 'assets/imagennodisponible.png'" alt="" loading="lazy" (error)="imagenPorDefecto($event)" />
+            <span class="flex flex-1 flex-col gap-1 p-4">
+              <span class="text-lg font-bold leading-tight text-tinta">{{ r.ciudad | dato:'nombre' }}</span>
+              <span class="text-sm font-medium text-tinta-suave">{{ r.pais | dato:'nombre' }}</span>
+              <span class="mt-2 text-xs font-semibold text-marca-texto">
+                {{ 'recomendaciones.motivo' | translate: { tipos: (r.motivos.length > 1 ? nombreTipo(r.motivos[0]) + ' · ' + nombreTipo(r.motivos[1]) : nombreTipo(r.motivos[0])) } }}
+              </span>
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>

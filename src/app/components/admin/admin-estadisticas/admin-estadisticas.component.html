@@ -98,7 +98,7 @@
             }
             <span class="block w-full max-w-6 rounded-t bg-marca transition-opacity group-hover:opacity-80 motion-reduce:transition-none"
               [style.height.%]="porcentaje(m.cantidad, maximoMes(lista))" aria-hidden="true"></span>
-            <span class="pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded-md bg-tinta px-2 py-1 text-xs text-white shadow-md group-hover:block group-focus-visible:block" aria-hidden="true">
+            <span class="pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded-md bg-tinta px-2 py-1 text-xs text-white dark:bg-superficie-borde shadow-md group-hover:block group-focus-visible:block" aria-hidden="true">
               {{ mes(m.mes, true) }}: {{ m.cantidad | numero }}
             </span>
           </li>

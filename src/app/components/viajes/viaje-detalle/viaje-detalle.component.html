@@ -1,0 +1,136 @@
+<main class="contenedor-pagina mb-10 mt-24 space-y-5 text-tinta sm:mt-28" aria-labelledby="viaje-titulo">
+  <a routerLink="/viajes" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'viajes.volver' | translate }}</a>
+
+  @if (cargando) {
+    <div class="panel flex justify-center"><div class="estado" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'comun.cargando' | translate }}</div></div>
+  } @else if (error) {
+    <h1 id="viaje-titulo" class="sr-only">{{ 'viajes.titulo' | translate }}</h1>
+    <p class="aviso-error" role="alert">{{ error | translate }}</p>
+  } @else if (viaje) {
+    <header class="panel flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div class="min-w-0 flex-1">
+        <h1 id="viaje-titulo" class="sr-only">{{ viaje.nombre }}</h1>
+        <label for="viaje-nombre" class="etiqueta mb-1">{{ 'viajes.nombre' | translate }}</label>
+        <input id="viaje-nombre" class="campo !text-xl font-bold" maxlength="80" autocomplete="off" [(ngModel)]="nombreEditado" (blur)="guardarNombre()" (keyup.enter)="guardarNombre()" />
+        <p class="m-0 mt-2 text-sm text-tinta-suave">{{ 'viajes.resumen' | translate: { dias: viaje.dias.length, atracciones: totalAtracciones } }}</p>
+      </div>
+      <p class="m-0 flex min-h-6 items-center gap-1 text-sm font-semibold" role="status" aria-live="polite"
+        [class.text-exito]="estadoGuardado === 'guardado'" [class.text-tinta-suave]="estadoGuardado === 'pendiente' || estadoGuardado === 'guardando'" [class.text-peligro]="estadoGuardado === 'error'">
+        @switch (estadoGuardado) {
+          @case ('guardado') { <i class="material-icons text-lg" aria-hidden="true">cloud_done</i>{{ 'viajes.guardado' | translate }} }
+          @case ('error') {
+            {{ (errorGuardado || 'mensajes.guardarViaje') | translate }}
+            <button type="button" class="btn btn-secundario !min-h-9 !px-3 !py-1" (click)="reintentar()">{{ 'viajes.reintentar' | translate }}</button>
+          }
+          @default { <i class="material-icons text-lg" aria-hidden="true">sync</i>{{ 'viajes.guardando' | translate }} }
+        }
+      </p>
+    </header>
+
+    <!-- Días del viaje -->
+    <div class="flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'viajes.dias' | translate">
+      @for (d of viaje.dias; track $index) {
+        <button type="button" class="btn" [ngClass]="$index === diaElegido ? 'btn-primario' : 'btn-secundario'" [attr.aria-pressed]="$index === diaElegido" (click)="elegirDia($index)">
+          {{ 'viajes.dia' | translate: { n: $index + 1 } }}<span class="text-xs font-semibold opacity-80">({{ d.atracciones.length }})</span>
+        </button>
+      }
+      <button type="button" class="btn btn-secundario" (click)="agregarDia()" [disabled]="viaje.dias.length >= maxDias">
+        <i class="material-icons text-lg" aria-hidden="true">add</i>{{ 'viajes.agregarDia' | translate }}
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+      <section class="panel space-y-4" aria-labelledby="dia-titulo">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="dia-titulo" class="m-0 text-xl font-bold">{{ 'viajes.dia' | translate: { n: diaElegido + 1 } }}</h2>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-secundario" (click)="ordenarPorCercania()" [disabled]="!puedeOrdenar">
+              <i class="material-icons text-lg" aria-hidden="true">near_me</i>{{ 'viajes.ordenar' | translate }}
+            </button>
+            <button type="button" class="btn btn-secundario" (click)="pedirQuitarDia()" [disabled]="viaje.dias.length <= 1">
+              <i class="material-icons text-lg" aria-hidden="true">delete</i>{{ 'viajes.quitarDia' | translate }}
+            </button>
+          </div>
+        </div>
+        <p class="m-0 text-sm text-tinta-suave">
+          {{ 'viajes.resumenDia' | translate: { n: paradas.length, distancia: formatoDistancia(distanciaDelDia) } }}
+          @if (!puedeOrdenar && paradas.length) { <span class="block text-xs">{{ 'viajes.ordenarAyuda' | translate }}</span> }
+        </p>
+
+        @if (!paradas.length) {
+          <p class="m-0 rounded-xl border border-dashed border-superficie-borde bg-superficie p-4 text-center text-sm text-tinta-suave">{{ 'viajes.diaVacio' | translate }}</p>
+        } @else {
+          <ol class="m-0 list-none space-y-1 p-0">
+            @for (p of paradas; track p.ref; let i = $index, primero = $first, ultimo = $last) {
+              <li>
+                @if (p.desdeAnterior !== null) {
+                  <p class="m-0 mb-1 pl-12 text-xs font-medium text-tinta-suave"><span aria-hidden="true">↓ </span>{{ 'viajes.desdeAnterior' | translate: { distancia: formatoDistancia(p.desdeAnterior) } }}</p>
+                }
+                <div class="flex items-center gap-3 rounded-xl border border-solid border-superficie-linea bg-superficie p-2.5">
+                  <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-sm font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
+                  <div class="min-w-0 flex-1">
+                    @if (p.datos) {
+                      <p class="m-0 truncate font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.datos.atraccion | dato:'nombre' }}</p>
+                      <p class="m-0 truncate text-xs text-tinta-suave">
+                        {{ p.datos.ciudad | dato:'nombre' }}, {{ p.datos.pais | dato:'nombre' }}
+                        @if (!p.datos.punto) { · {{ 'viajes.sinUbicacion' | translate }} }
+                      </p>
+                    } @else {
+                      <p class="m-0 truncate font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.ref.nombre }}</p>
+                      <p class="m-0 text-xs text-peligro">{{ 'viajes.yaNoEsta' | translate }}</p>
+                    }
+                  </div>
+                  <div class="flex shrink-0 gap-1">
+                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, -1)" [disabled]="primero" [attr.aria-label]="'viajes.subir' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_upward</i></button>
+                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, 1)" [disabled]="ultimo" [attr.aria-label]="'viajes.bajar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_downward</i></button>
+                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-peligro hover:border-peligro hover:bg-peligro-fondo" (click)="quitar(i)" [attr.aria-label]="'viajes.quitar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">close</i></button>
+                  </div>
+                </div>
+              </li>
+            }
+          </ol>
+        }
+
+        <!-- Buscador de atracciones del catálogo -->
+        <div class="border-0 border-t border-solid border-superficie-linea pt-4">
+          <label for="buscar-atraccion" class="etiqueta mb-1">{{ 'viajes.buscar' | translate }}</label>
+          <input id="buscar-atraccion" type="search" class="campo" autocomplete="off" [(ngModel)]="busqueda" (ngModelChange)="buscar()" [placeholder]="'viajes.buscarEjemplo' | translate" />
+          @if (diaLleno) {
+            <p class="m-0 mt-2 text-xs font-semibold text-peligro" role="status">{{ 'viajes.diaLleno' | translate: { n: maxPorDia } }}</p>
+          }
+          <ul class="m-0 mt-2 list-none space-y-1.5 p-0" [attr.aria-label]="'viajes.resultados' | translate">
+            @for (r of resultados; track r.pais.id + r.ciudad.nombre + r.atraccion.nombre) {
+              <li class="flex items-center justify-between gap-3 rounded-xl border border-solid border-superficie-linea bg-fondo px-3 py-2">
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold">{{ r.atraccion | dato:'nombre' }}</span>
+                  <span class="block truncate text-xs text-tinta-suave">
+                    {{ r.ciudad | dato:'nombre' }}, {{ r.pais | dato:'nombre' }}
+                    @if (distanciaDesdeUltima(r); as distancia) { · {{ 'viajes.aDistancia' | translate: { distancia: formatoDistancia(distancia) } }} }
+                  </span>
+                </span>
+                <button type="button" class="btn btn-secundario !min-h-9 shrink-0 !px-3 !py-1.5" (click)="agregar(r)" [disabled]="estaEnElDia(r) || diaLleno">
+                  {{ (estaEnElDia(r) ? 'viajes.yaEsta' : 'viajes.agregar') | translate }}
+                </button>
+              </li>
+            } @empty {
+              @if (busqueda.trim().length >= 2) { <li class="text-sm text-tinta-suave" role="status">{{ 'viajes.sinResultados' | translate }}</li> }
+            }
+          </ul>
+        </div>
+      </section>
+
+      <section class="panel !p-3 sm:!p-4" aria-labelledby="mapa-dia-titulo">
+        <h2 id="mapa-dia-titulo" class="m-0 mb-3 text-base font-bold">{{ 'viajes.mapa' | translate: { n: diaElegido + 1 } }}</h2>
+        <app-mapa-recorrido [paradas]="paradasMapa"></app-mapa-recorrido>
+        <p class="m-0 mt-2 text-xs text-tinta-suave">{{ 'viajes.lineaRecta' | translate }}</p>
+      </section>
+    </div>
+  }
+
+  <app-pop-up-confirmar *ngIf="diaABorrar !== null"
+    [texto]="'viajes.confirmarQuitarDia'"
+    [parametros]="{ n: diaABorrar + 1 }"
+    (confirmar)="quitarDia(diaABorrar)"
+    (cancelar)="diaABorrar = null">
+  </app-pop-up-confirmar>
+</main>

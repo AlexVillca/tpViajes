@@ -1,6 +1,6 @@
 # tpViajes
 
-Aplicación web de turismo desarrollada en Angular 17 que permite explorar países y ciudades, guardar destinos favoritos, comentar, jugar un minijuego de banderas y consultar datos en vivo (clima, cotizaciones y datos de país) a través de APIs externas.
+Aplicación web de turismo desarrollada en Angular 17 que permite explorar países y ciudades, guardar destinos favoritos, planificar viajes día por día, comentar, jugar un minijuego de banderas y de fotos y consultar datos en vivo (clima, cotizaciones y datos de país) a través de APIs externas.
 
 Proyecto realizado como Trabajo Final Integrador (TFI) de la Tecnicatura Universitaria en Programación.
 
@@ -13,6 +13,11 @@ Núcleo
 - Sistema de comentarios por ciudad (crear, editar y eliminar los propios).
 - Favoritos: listas personalizadas de ciudades (crear, renombrar, eliminar).
 - Minijuego de banderas con ranking histórico de puntajes: el servidor arma las preguntas y lleva el puntaje.
+- Minijuego "¿Dónde es esta foto?": adivinar en qué ciudad está una atracción, entre 4 opciones (sin ranking).
+- Planificador de viajes: días con atracciones del catálogo, mapa con el recorrido numerado, distancia en línea recta entre paradas y "Ordenar por cercanía". Se guarda solo en la cuenta.
+- Mi mapa: los países visitados y los pendientes, pintados en el mapa del mundo, con contador.
+- Te puede gustar: recomienda ciudades parecidas a las guardadas y a las valoradas con 4 o 5 estrellas, según sus tipos de atracciones.
+- Modo oscuro: botón al lado del de idioma; mientras no se elija, sigue la preferencia del sistema.
 - Formulario de contacto: los mensajes quedan guardados y se leen desde el panel.
 - Panel de administración: editar el catálogo (países, atracciones e imágenes), ocultar países, revisar imágenes rotas, moderar comentarios, leer los mensajes de contacto y ver el registro de cambios.
 
@@ -28,7 +33,10 @@ Seguridad
 Integraciones con APIs externas
 - Conversor de moneda en vivo (ExchangeRate-API).
 - Datos verificados del país: población, idiomas, monedas y países limítrofes (REST Countries).
+- Datos prácticos del país: lado de manejo, prefijo telefónico, dominio de internet, sistema de medidas, primer día de la semana, espacio Schengen y zona euro (REST Countries).
 - Clima actual de la ciudad (Open-Meteo).
+- Mejor época para viajar: temperatura y lluvia promedio de cada mes con 10 años de datos históricos (archivo de Open-Meteo). Se calcula una vez por ciudad y queda guardada.
+- Contornos de los países del mapa "Mi mapa": Natural Earth (dominio público).
 
 Calidad
 - Manejo de errores HTTP unificado y estados de carga y vacío.
