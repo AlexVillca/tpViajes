@@ -262,6 +262,7 @@ export const es = {
     en: 'En {{moneda}}',
     calculando: 'Calculando…',
     noCotiza: 'No cotiza esta moneda',
+    ingresaMonto: 'Ingresá un monto para convertir.',
     actualizado: 'Actualizado: {{fecha}}'
   },
   infoPais: {

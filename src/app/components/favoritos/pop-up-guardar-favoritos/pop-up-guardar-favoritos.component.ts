@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { combineLatest } from 'rxjs';
 import { ListaFav } from '../../../models/interface/usuario.interface';
@@ -27,7 +27,7 @@ import { TranslatePipe } from '@ngx-translate/core';
   imports: [CommonModule, FormsModule, ReactiveFormsModule, DialogoDirective, TranslatePipe],
   templateUrl: './pop-up-guardar-favoritos.component.html'
 })
-export class PopUpGuardarFavoritosComponent {
+export class PopUpGuardarFavoritosComponent implements OnDestroy {
 
   private readonly fb = inject(FormBuilder);
   private readonly us = inject(UsuariosService);
@@ -217,6 +217,11 @@ export class PopUpGuardarFavoritosComponent {
         this.feedback.error(error.message);
       }
     });
+  }
+
+  /** Si la página cambia con la ventana abierta (por ejemplo, con "Atrás"), la página siguiente vuelve a tener scroll. */
+  ngOnDestroy(): void {
+    if (this.visible) document.body.style.overflow = 'auto';
   }
 
   cierraPopUp(): void {

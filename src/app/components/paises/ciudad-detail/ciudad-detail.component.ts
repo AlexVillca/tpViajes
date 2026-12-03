@@ -1,4 +1,5 @@
 import { ComentariosListComponent } from './../../comentarios/comentarios-list/comentarios-list/comentarios-list.component';
+import { desplazamiento } from '../../../core/utils/movimiento.util';
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
@@ -82,7 +83,7 @@ export class CiudadDetailComponent implements OnInit{
   irATarjeta(indice: number): void {
     const el = document.getElementById(`atraccion-${indice}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: desplazamiento(), block: 'center' });
       el.focus({ preventScroll: true });
     }
   }

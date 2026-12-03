@@ -12,7 +12,7 @@
       [placeholder]="'buscador.placeholder' | translate"
       aria-autocomplete="list"
       aria-controls="buscador-opciones"
-      [attr.aria-expanded]="abierto"
+      [attr.aria-expanded]="abierto && sugerencias.length > 0"
       [attr.aria-activedescendant]="idActiva"
       [value]="texto"
       (input)="alEscribir($any($event.target).value)"

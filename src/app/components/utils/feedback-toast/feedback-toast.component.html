@@ -1,13 +1,14 @@
-<div class="fixed right-4 top-[76px] z-[1500] max-[768px]:left-4" *ngIf="feedback.message$ | async as message">
-  <div
+<!-- La región que anuncia está siempre en la página (si se crea junto con el mensaje, algunos lectores de pantalla
+     no lo leen); adentro aparece el mensaje. Un error se anuncia enseguida (role="alert"). -->
+<div class="fixed right-4 top-[76px] z-[1500] max-[768px]:left-4" aria-live="polite" aria-atomic="true">
+  <div *ngIf="feedback.message$ | async as message"
     class="flex min-w-[260px] max-w-[min(360px,calc(100vw-32px))] items-center justify-between gap-3 rounded-lg px-3.5 py-3 text-white shadow-[0_8px_24px_rgba(0,0,0,0.25)] max-[768px]:w-full max-[768px]:min-w-0"
     [ngClass]="{
       'bg-exito': message.type === 'success',
       'bg-peligro': message.type === 'error',
       'bg-marca-oscuro': message.type === 'info'
     }"
-    role="status"
-    [attr.aria-live]="message.type === 'error' ? 'assertive' : 'polite'"
+    [attr.role]="message.type === 'error' ? 'alert' : null"
   >
     <span class="text-sm leading-[1.4]">{{ message.text | translate }}</span>
     <button

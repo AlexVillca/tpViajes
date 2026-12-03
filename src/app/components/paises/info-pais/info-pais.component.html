@@ -6,7 +6,7 @@
 
   <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-solid border-superficie-resalte bg-superficie-clara px-4 py-3" *ngIf="info && !cargando && !error && horaLocal" role="region" [attr.aria-label]="ciudadDeLaHora ? ('infoPais.horaEn' | translate: { ciudad: ciudadDeLaHora }) : ('infoPais.horaLocal' | translate)">
     <span class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ ciudadDeLaHora ? ('infoPais.horaEn' | translate: { ciudad: ciudadDeLaHora }) : ('infoPais.horaLocal' | translate) }}</span>
-    <span class="text-2xl font-bold tabular-nums text-tinta" aria-live="polite">🕐 {{ horaLocal }}</span>
+    <span class="text-2xl font-bold tabular-nums text-tinta">🕐 {{ horaLocal }}</span>
     <span class="text-xs text-tinta-suave">
       {{ zonaActual }}
       <ng-container *ngIf="diferenciaHoras === 0"> · {{ 'infoPais.mismaHora' | translate }}</ng-container>

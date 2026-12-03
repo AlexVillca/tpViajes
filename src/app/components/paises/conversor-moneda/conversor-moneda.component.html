@@ -37,8 +37,9 @@
           {{ resultado | numero: '1.2-2' }} {{ monedaDestino }}
         </span>
         <span class="text-sm italic text-tinta-suave motion-safe:animate-pulse" *ngIf="cargando">{{ 'conversor.calculando' | translate }}</span>
+        <span class="text-sm italic text-tinta-suave" *ngIf="!cargando && !error && sinMonto">{{ 'conversor.ingresaMonto' | translate }}</span>
         <span class="text-sm italic text-tinta-suave"
-              *ngIf="!cargando && !error && resultado === null">
+              *ngIf="!cargando && !error && !sinMonto && resultado === null">
           {{ 'conversor.noCotiza' | translate }}
         </span>
       </div>

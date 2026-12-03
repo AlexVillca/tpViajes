@@ -260,6 +260,7 @@ export const en: Diccionario = {
     en: 'In {{moneda}}',
     calculando: 'Calculating…',
     noCotiza: 'No rate for this currency',
+    ingresaMonto: 'Enter an amount to convert.',
     actualizado: 'Updated: {{fecha}}'
   },
   infoPais: {

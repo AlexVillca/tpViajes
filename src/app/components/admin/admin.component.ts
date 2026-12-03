@@ -76,10 +76,12 @@ export class AdminComponent implements OnInit, ConCambiosSinGuardar {
     this.pestania = destino;
   }
 
-  /** Flechas izquierda/derecha entre pestañas, como pide el patrón de tabs accesibles. */
+  /** Flechas izquierda/derecha entre pestañas, e Inicio y Fin para la primera y la última (patrón de tabs accesibles). */
   moverPestania(evento: KeyboardEvent, actual: Pestania): void {
     const i = this.pestanias.indexOf(actual);
-    const siguiente = evento.key === 'ArrowRight' ? i + 1 : evento.key === 'ArrowLeft' ? i - 1 : null;
+    const ultima = this.pestanias.length - 1;
+    const siguiente = evento.key === 'ArrowRight' ? i + 1 : evento.key === 'ArrowLeft' ? i - 1
+      : evento.key === 'Home' ? 0 : evento.key === 'End' ? ultima : null;
     if (siguiente === null) return;
     evento.preventDefault();
     const destino = this.pestanias[(siguiente + this.pestanias.length) % this.pestanias.length];

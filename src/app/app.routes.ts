@@ -5,7 +5,8 @@ import { adminGuard } from './core/auth/admin.guard';
 import { cambiosSinGuardarGuard } from './core/auth/cambios-sin-guardar.guard';
 
 // El inicio se carga con la app; el resto de las páginas se descarga recién cuando se visita
-// (carga diferida), así el paquete inicial es más liviano. Leaflet, por ejemplo, solo llega con /pais.
+// (carga diferida), así el paquete inicial es más liviano. Leaflet, por ejemplo, llega recién con las páginas que
+// tienen mapa (países, fichas, planificador y Mi mapa).
 export const routes: Routes = [
 
   { path: '', component: HomeComponent },

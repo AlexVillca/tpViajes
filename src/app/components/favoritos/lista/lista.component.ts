@@ -250,6 +250,8 @@ export class ListaComponent implements OnInit,OnDestroy{
 
       this.listaImagenes = this.listaImagenes.filter(c => !(c.ciudad.codigoPais == ciudadEliminar.codigoPais && c.ciudad.nombre == ciudadEliminar.nombre));
       this.cambiosPendientes = true;
+      // Se guarda enseguida: si se cerraba la pestaña antes de salir de la página, el cambio se perdía.
+      this.guardarCambios();
 
     }else{
       this.feedback.error('mensajes.quitarCiudad');

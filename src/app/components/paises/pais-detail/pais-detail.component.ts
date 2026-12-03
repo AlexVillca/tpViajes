@@ -59,6 +59,11 @@ export class PaisDetailComponent implements OnInit {
     });
   }
 
+  /** Al abrir una ciudad desde la lista (es un link), deja la ciudad en memoria para no volver a pedirla. */
+  recordarCiudad(ciudad: Ciudad): void {
+    this.ciudadDataService.setCiudad(ciudad);
+  }
+
   seleccionarCiudad(ciudad: Ciudad) {
     this.ciudadDataService.setCiudad(ciudad);
     this.pais$.pipe(take(1)).subscribe(pais => {

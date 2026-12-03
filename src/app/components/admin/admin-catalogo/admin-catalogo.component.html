@@ -304,7 +304,7 @@
 
   @if (paisPendiente) {
     <app-pop-up-confirmar [texto]="'admin.catalogo.confirmarSalir'" [parametros]="{ pais: original ? nombrePais(original) : '' }"
-      (confirmar)="abrir(paisPendiente!)" (cancelar)="paisPendiente = null"></app-pop-up-confirmar>
+      (confirmar)="confirmarCambioDePais()" (cancelar)="paisPendiente = null; rotaPendiente = null"></app-pop-up-confirmar>
   }
   @if (vistaPrevia; as v) {
     <app-vista-previa-catalogo [ciudad]="v.ciudad" [atraccion]="v.atraccion" [indice]="v.indice" [centro]="v.centro" [km]="v.km"

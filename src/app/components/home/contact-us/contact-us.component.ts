@@ -17,7 +17,6 @@ import { TranslatePipe } from '@ngx-translate/core';
   templateUrl: './contact-us.component.html'
 })
 export class ContactUsComponent {
-  email: string = "drarroundtheworld@gmail.com"
   feedback = inject(FeedbackService);
   fb = inject(FormBuilder);
   private contacto = inject(ContactoService);

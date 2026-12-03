@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs';
 import { Pais } from '../../../models/interface/pais.interface';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { escaparHtml } from '../../../core/utils/html.util';
+import { prefiereMenosMovimiento } from '../../../core/utils/movimiento.util';
 
 const COLOR = '#0e7490';
 const COLOR_HOVER = '#0891b2';
@@ -99,7 +100,7 @@ export class MapaPaisesComponent implements AfterViewInit, OnChanges, OnDestroy 
     if (!puntos.length) return;
 
     const limites = L.latLngBounds(puntos).pad(0.15);
-    if (animado) {
+    if (animado && !prefiereMenosMovimiento()) {
       this.map.flyToBounds(limites, { maxZoom: 6, duration: 0.8 });
     } else {
       this.map.fitBounds(limites, { maxZoom: 6 });

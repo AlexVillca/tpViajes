@@ -1,4 +1,5 @@
 import { normalizarTexto } from '../../../core/utils/texto.util';
+import { desplazamiento } from '../../../core/utils/movimiento.util';
 import { Component, EventEmitter, inject, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -107,6 +108,8 @@ export class AdminCatalogoComponent implements OnInit {
   guardando = false;
   /** País al que se quiere pasar cuando hay cambios sin guardar (pide confirmación). */
   paisPendiente: Pais | null = null;
+  /** La imagen rota que se quería abrir cuando apareció la confirmación de cambio de país. */
+  rotaPendiente: ImagenRota | null = null;
   atraccionABorrar: number | null = null;
   /** Pasa a true cuando se intenta guardar con datos obligatorios sin completar: recién ahí se marcan en rojo. */
   intentoGuardar = false;
@@ -252,6 +255,16 @@ export class AdminCatalogoComponent implements OnInit {
     this.abrir(pais);
   }
 
+  /** La persona confirmó cambiar de país: si venía de una imagen rota, se abre su ciudad y su atracción. */
+  confirmarCambioDePais(): void {
+    const pais = this.paisPendiente;
+    const rota = this.rotaPendiente;
+    this.rotaPendiente = null;
+    if (!pais) return;
+    this.abrir(pais);
+    if (rota && rota.pais.id === pais.id) this.irA(rota);
+  }
+
   abrir(pais: Pais): void {
     this.paisPendiente = null;
     this.intentoGuardar = false;
@@ -298,7 +311,7 @@ export class AdminCatalogoComponent implements OnInit {
       // Espera a que Angular dibuje la ciudad y lleva el foco al primer campo marcado.
       setTimeout(() => {
         const campo = document.querySelector<HTMLElement>('#editor-pais .campo-faltante');
-        campo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        campo?.scrollIntoView({ behavior: desplazamiento(), block: 'center' });
         campo?.focus({ preventScroll: true });
       });
       return;
@@ -372,7 +385,7 @@ export class AdminCatalogoComponent implements OnInit {
     this.atraccionAbierta = indice;
     setTimeout(() => {
       const nombre = document.getElementById(`atraccion-nombre-${indice}`);
-      nombre?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nombre?.scrollIntoView({ behavior: desplazamiento(), block: 'center' });
       nombre?.focus({ preventScroll: true });
     });
   }
@@ -620,13 +633,13 @@ export class AdminCatalogoComponent implements OnInit {
 
   /** Desde la lista de imágenes rotas, abre ese país en esa ciudad. */
   irA(rota: ImagenRota): void {
-    if (this.hayCambios && rota.pais.id !== this.original?.id) { this.paisPendiente = rota.pais; return; }
+    if (this.hayCambios && rota.pais.id !== this.original?.id) { this.paisPendiente = rota.pais; this.rotaPendiente = rota; return; }
     if (rota.pais.id !== this.original?.id) this.abrir(rota.pais);
     this.ciudadIndice = Math.max(0, this.borrador?.ciudades?.findIndex(c => c.nombre === rota.ciudad) ?? 0);
     // Deja desplegada la atracción con la imagen rota.
     const indice = this.ciudad?.atracciones?.findIndex(a => a.nombre === rota.atraccion) ?? -1;
     this.atraccionAbierta = indice >= 0 ? indice : null;
-    setTimeout(() => document.getElementById('editor-pais')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    setTimeout(() => document.getElementById('editor-pais')?.scrollIntoView({ behavior: desplazamiento(), block: 'start' }));
   }
 
   /** Cuando se cambia el link de una imagen, se vuelve a probar sola. */

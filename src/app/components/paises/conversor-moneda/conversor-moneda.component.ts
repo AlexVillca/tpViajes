@@ -84,6 +84,11 @@ export class ConversorMonedaComponent implements OnInit, OnChanges, OnDestroy {
     return this.tasas[this.monedaDestino] ?? null;
   }
 
+  /** El monto está vacío (se borró el número). */
+  get sinMonto(): boolean {
+    return this.monto === null || this.monto === undefined || Number.isNaN(Number(this.monto));
+  }
+
   get resultado(): number | null {
     const tasa = this.tasa;
     if (tasa === null || this.monto === null || this.monto === undefined) {

@@ -43,7 +43,9 @@ export class BuscadorCiudadesComponent {
       id: `${pais.id}-${indice}`,
       ciudad,
       pais,
-      claves: [ciudad.nombre, ciudad.en?.nombre, pais.nombre, pais.en?.nombre]
+      // Las dos primeras claves son siempre el nombre de la ciudad (en inglés, si no tiene, se repite el de español):
+      // son las de máxima prioridad, así una ciudad no sube solo porque su país empieza con lo escrito.
+      claves: [ciudad.nombre, ciudad.en?.nombre || ciudad.nombre, pais.nombre, pais.en?.nombre]
         .filter((valor): valor is string => !!valor)
         .map(normalizarBusqueda)
     })));
