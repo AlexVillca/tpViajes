@@ -43,15 +43,18 @@
 
       <div class="relative isolate mt-6 overflow-hidden rounded-2xl border border-solid border-superficie-borde shadow-sm">
         <app-map [lat]="pais.latitud ?? 0" [lon]="pais.longitud ?? 0"
-                 [nombre]="pais | dato:'nombre'" [flagUrl]="pais.bandera!"></app-map>
+                 [nombre]="pais | dato:'nombre'" [flagUrl]="pais.bandera!"
+                 [ciudades]="puntosDe(pais)" [resaltada]="ciudadResaltada"
+                 (elegirCiudad)="elegirCiudadDelMapa(pais, $event)" (resaltar)="ciudadResaltada = $event"></app-map>
       </div>
+      <p class="m-0 mt-2 text-xs text-tinta-suave" *ngIf="puntosDe(pais).length">{{ 'pais.ayudaMapaCiudades' | translate }}</p>
     </section>
 
     <section class="rounded-3xl border border-solid border-fondo/80 bg-fondo/85 p-4 shadow-sm backdrop-blur-xl sm:p-6" aria-labelledby="ciudades-title">
       <h2 id="ciudades-title" class="m-0 mb-4 text-xl font-bold tracking-tight sm:text-2xl">{{ 'pais.ciudades' | translate }}</h2>
       <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-        <li class="min-w-0" *ngFor="let ciudad of pais.ciudades">
-          <a class="flex h-full min-h-11 cursor-pointer items-center rounded-xl border border-solid border-superficie-borde bg-fondo px-4 py-3 text-sm font-semibold text-marca-texto no-underline shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-acento hover:bg-superficie-clara hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco active:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none" role="button" tabindex="0" (click)="seleccionarCiudad(ciudad)" (keyup.enter)="seleccionarCiudad(ciudad)"><span class="min-w-0 break-words">{{ ciudad | dato:'nombre' }}</span></a>
+        <li class="min-w-0" *ngFor="let ciudad of pais.ciudades" (mouseenter)="ciudadResaltada = ciudad.nombre" (mouseleave)="ciudadResaltada = null" (focusin)="ciudadResaltada = ciudad.nombre" (focusout)="ciudadResaltada = null">
+          <a [class.ring-2]="ciudadResaltada === ciudad.nombre" [class.ring-acento]="ciudadResaltada === ciudad.nombre" class="flex h-full min-h-11 cursor-pointer items-center rounded-xl border border-solid border-superficie-borde bg-fondo px-4 py-3 text-sm font-semibold text-marca-texto no-underline shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-acento hover:bg-superficie-clara hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco active:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none" role="button" tabindex="0" (click)="seleccionarCiudad(ciudad)" (keyup.enter)="seleccionarCiudad(ciudad)"><span class="min-w-0 break-words">{{ ciudad | dato:'nombre' }}</span></a>
         </li>
       </ul>
     </section>

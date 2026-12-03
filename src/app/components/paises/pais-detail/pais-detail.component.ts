@@ -1,4 +1,4 @@
-import { MapComponent } from './../../map/map.component';
+import { MapComponent, PuntoCiudad } from './../../map/map.component';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,12 +6,14 @@ import { take } from 'rxjs';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { PaisesService } from '../../../core/service/paises.service';
-import { Ciudad } from '../../../models/interface/pais.interface';
+import { Ciudad, Pais } from '../../../models/interface/pais.interface';
 import { ConversorMonedaComponent } from '../conversor-moneda/conversor-moneda.component';
 import { InfoPaisComponent } from '../info-pais/info-pais.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { imagenPorDefecto } from '../../../core/utils/imagen.util';
+import { IdiomaService } from '../../../core/i18n/idioma.service';
+import { puntoDeCiudad } from '../../../core/utils/geo';
 
 /**
  * Página de detalle de un país. Usa el país que está en memoria o, si se recargó o se abrió un link
@@ -32,6 +34,10 @@ export class PaisDetailComponent implements OnInit {
   private paisesService = inject(PaisesService);
   pais$ = this.paisDataService.pais$;
   cargando = false;
+  private idioma = inject(IdiomaService);
+  /** Ciudad señalada con el mouse o el foco, en el mapa o en la lista: se resalta en los dos lados. */
+  ciudadResaltada: string | null = null;
+  private memoPuntos?: { pais: Pais; idioma: string; puntos: PuntoCiudad[] };
 
   ngOnInit(): void {
     window.scrollTo(0, 0);
@@ -58,6 +64,29 @@ export class PaisDetailComponent implements OnInit {
     this.pais$.pipe(take(1)).subscribe(pais => {
       if (pais) this.router.navigate(['/ciudad', pais.id, ciudad.nombre]);
     });
+  }
+
+  /**
+   * Las ciudades del país como puntos del mapa (solo las que tienen dónde ubicarse), con el nombre en el
+   * idioma actual. Se guarda el resultado mientras no cambien el país ni el idioma: el mapa solo se
+   * redibuja cuando la lista es realmente otra, y no en cada chequeo de la pantalla.
+   */
+  puntosDe(pais: Pais): PuntoCiudad[] {
+    const idioma = this.idioma.actual;
+    if (this.memoPuntos?.pais === pais && this.memoPuntos.idioma === idioma) return this.memoPuntos.puntos;
+    const puntos: PuntoCiudad[] = [];
+    for (const ciudad of pais.ciudades ?? []) {
+      const punto = puntoDeCiudad(ciudad);
+      if (punto) puntos.push({ nombre: ciudad.nombre, etiqueta: this.idioma.dato(ciudad, 'nombre'), lat: punto[0], lon: punto[1] });
+    }
+    this.memoPuntos = { pais, idioma, puntos };
+    return puntos;
+  }
+
+  /** Clic en un punto del mapa: abre esa ciudad, igual que desde la lista. */
+  elegirCiudadDelMapa(pais: Pais, nombre: string): void {
+    const ciudad = pais.ciudades?.find(c => c.nombre === nombre);
+    if (ciudad) this.seleccionarCiudad(ciudad);
   }
 
   volver() {

@@ -189,6 +189,8 @@ export const en: Diccionario = {
     seguridad: 'Safety:',
     transporte: 'Transportation:',
     ciudades: 'Cities',
+    verCiudad: 'View city',
+    ayudaMapaCiudades: 'Hover over a dot to see the city name and click it to open the city. On a phone, tap the dot and then "View city".',
     verTodos: 'See all countries',
     bandera: 'Flag of {{pais}}'
   },

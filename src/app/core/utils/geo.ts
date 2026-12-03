@@ -32,3 +32,18 @@ export function esCoordenadaValida(latitud: unknown, longitud: unknown): boolean
   if (Math.abs(latitud) > 90 || Math.abs(longitud) > 180) return false;
   return !(latitud === 0 && longitud === 0);
 }
+
+/**
+ * Punto donde ubicar una ciudad en un mapa. Si la ciudad tiene sus coordenadas válidas, esas; si no (las
+ * ciudades cargadas antes no las tienen), el punto medio de las coordenadas válidas de sus atracciones.
+ * Devuelve null si no hay de dónde sacarlas: esa ciudad simplemente no se dibuja en el mapa.
+ */
+export function puntoDeCiudad(ciudad: { latitud?: number | null; longitud?: number | null; atracciones?: { ubicacion?: { latitud?: number | null; longitud?: number | null } }[] }): Punto | null {
+  if (esCoordenadaValida(ciudad.latitud, ciudad.longitud)) return [ciudad.latitud as number, ciudad.longitud as number];
+  const puntos = (ciudad.atracciones ?? [])
+    .map(a => a.ubicacion)
+    .filter(u => esCoordenadaValida(u?.latitud, u?.longitud))
+    .map(u => [u!.latitud as number, u!.longitud as number] as Punto);
+  if (!puntos.length) return null;
+  return [mediana(puntos.map(p => p[0])), mediana(puntos.map(p => p[1]))];
+}

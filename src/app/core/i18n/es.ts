@@ -191,6 +191,8 @@ export const es = {
     seguridad: 'Seguridad:',
     transporte: 'Transporte:',
     ciudades: 'Ciudades',
+    verCiudad: 'Ver ciudad',
+    ayudaMapaCiudades: 'Pasá el mouse sobre un punto para ver el nombre de la ciudad y hacé clic para abrirla. En el celular, tocá el punto y después "Ver ciudad".',
     verTodos: 'Ver todos los países',
     bandera: 'Bandera de {{pais}}'
   },
