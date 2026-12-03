@@ -566,6 +566,38 @@ export const es = {
     catalogo: {
       espanol: 'Español',
       ingles: 'Inglés',
+      vp: {
+        boton: 'Vista previa',
+        botonCiudad: 'Vista previa de la ciudad',
+        tituloAtraccion: 'Vista previa de la atracción',
+        tituloCiudad: 'Vista previa de la ciudad',
+        ver: 'Ver en:',
+        listo: 'Todo listo: tiene todos los datos obligatorios.',
+        faltan: 'Faltan datos obligatorios: revisá la lista de abajo antes de guardar.',
+        mapa: 'Ubicación en el mapa',
+        ayudaMapa: 'El punto rojo es el centro de la ciudad (o, si no tiene, el punto medio de sus atracciones).',
+        sinMapa: 'Sin coordenadas válidas no se puede mostrar en el mapa.',
+        centro: 'Centro de la ciudad',
+        obligatorios: 'Datos obligatorios',
+        avisos: 'Para revisar (no impiden guardar)',
+        completo: 'completo',
+        falta: 'falta',
+        volver: 'Volver a editar',
+        avisoIngles: 'Falta la traducción al inglés de: {{campos}}. Si queda vacía, se muestra el español.',
+        avisoDireccion: 'No tiene dirección: la tarjeta mostrará la ubicación vacía.',
+        avisoSinTextos: 'La ciudad no tiene cargado: {{campos}}. La ficha pública los muestra.',
+        avisoSinAtracciones: 'La ciudad todavía no tiene atracciones.',
+        imagen: {
+          probando: 'Probando que la imagen cargue…',
+          ok: 'La imagen carga bien.',
+          rota: 'La imagen no carga: revisá el link.',
+          sin: 'Todavía no hay una imagen válida.'
+        },
+        campos: {
+          nombre: 'Nombre', tipo: 'Tipo', descripcion: 'Descripción', imagen: 'Imagen con link válido', latitud: 'Latitud válida', longitud: 'Longitud válida',
+          atracciones: 'Atracciones nuevas o modificadas con sus datos completos', actividades: 'Actividades', consejos: 'Consejos', comentarios: 'Comentarios'
+        }
+      },
       ayudaIdiomas: 'Cada texto se carga en español y en inglés. Si el inglés queda vacío, la app muestra el español.',
       leyendaObligatorio: 'Dato obligatorio en las atracciones nuevas o modificadas.',
       faltanDatos: 'Faltan datos obligatorios. Revisá los campos marcados en rojo.',

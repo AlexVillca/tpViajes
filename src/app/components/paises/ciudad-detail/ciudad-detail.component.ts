@@ -12,9 +12,9 @@ import { ClimaCiudadComponent } from '../clima-ciudad/clima-ciudad.component';
 import { ValoracionCiudadComponent } from '../valoracion-ciudad/valoracion-ciudad.component';
 import { MapaAtraccionesComponent } from '../mapa-atracciones/mapa-atracciones.component';
 import { MejorEpocaComponent } from '../mejor-epoca/mejor-epoca.component';
+import { TarjetaAtraccionComponent } from '../tarjeta-atraccion/tarjeta-atraccion.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DatoPipe } from '../../../core/i18n/idioma.pipes';
-import { imagenPorDefecto } from '../../../core/utils/imagen.util';
 
 @Component({
   selector: 'app-ciudad-detail',
@@ -22,7 +22,7 @@ import { imagenPorDefecto } from '../../../core/utils/imagen.util';
   imports: [ComentariosListComponent
     ,CommonModule
     ,PopUpGuardarFavoritosComponent
-    ,ClimaCiudadComponent, ValoracionCiudadComponent, MapaAtraccionesComponent, MejorEpocaComponent, RouterLink, TranslatePipe, DatoPipe],
+    ,ClimaCiudadComponent, ValoracionCiudadComponent, MapaAtraccionesComponent, MejorEpocaComponent, TarjetaAtraccionComponent, RouterLink, TranslatePipe, DatoPipe],
   templateUrl: './ciudad-detail.component.html'
 })
 export class CiudadDetailComponent implements OnInit{
@@ -86,7 +86,5 @@ export class CiudadDetailComponent implements OnInit{
       el.focus({ preventScroll: true });
     }
   }
-
-  setImagenError = imagenPorDefecto;
 
 }

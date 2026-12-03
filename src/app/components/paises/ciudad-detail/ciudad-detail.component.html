@@ -49,24 +49,7 @@
         <app-mapa-atracciones *ngIf="ciudad.atracciones?.length" class="mb-5 block" [atracciones]="ciudad.atracciones || []" (seleccionar)="irATarjeta($event)"></app-mapa-atracciones>
         <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
           <li class="min-w-0 scroll-mt-24 rounded-2xl border border-solid border-superficie-linea bg-fondo/95 p-4 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-acento/50 hover:shadow-md focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-marca-foco motion-reduce:transition-none sm:p-5" *ngFor="let atraccion of ciudad.atracciones; let i = index" [id]="'atraccion-' + i" tabindex="-1">
-            <div class="mb-3 flex items-start gap-2.5">
-              <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-marca text-sm font-bold tabular-nums text-white" aria-hidden="true">{{ i + 1 }}</span>
-              <h3 class="m-0 break-words text-lg font-bold leading-snug text-tinta">{{ atraccion | dato:'nombre' }}</h3>
-            </div>
-            <p class="m-0 mb-4 break-words text-sm leading-relaxed text-tinta-suave">{{ atraccion | dato:'descripcion' }}</p>
-            <figure class="m-0 mb-4" *ngIf="atraccion.imagen">
-              <img class="block aspect-[4/3] h-auto w-full rounded-xl border border-solid border-superficie-linea object-cover shadow-sm" loading="lazy" [src]="atraccion.imagen" [alt]="'ciudad.imagen' | translate: { nombre: (atraccion | dato:'nombre') }" (error)="setImagenError($event)">
-              <figcaption class="mt-1 text-right text-xs text-tinta-suave" *ngIf="atraccion.fuenteImagen">
-                <a class="enlace" [href]="atraccion.fuenteImagen" target="_blank" rel="noopener">{{ atraccion.creditoImagen ? ('ciudad.creditoFotoDe' | translate: { credito: atraccion.creditoImagen }) : ('ciudad.creditoFoto' | translate) }}</a>
-              </figcaption>
-            </figure>
-            <div class="space-y-3 text-sm leading-relaxed text-tinta-suave">
-              <p class="m-0 break-words" *ngIf="atraccion.horario"><strong class="font-semibold text-tinta">{{ 'ciudad.horario' | translate }}</strong> {{ atraccion | dato:'horario' }}</p>
-              <p class="m-0 break-words" *ngIf="atraccion.paginaWeb"><strong class="font-semibold text-tinta">{{ 'ciudad.paginaWeb' | translate }}</strong> <a [href]="atraccion.paginaWeb" target="_blank" rel="noopener" class="enlace ml-1 break-all">{{ atraccion.paginaWeb }}</a></p>
-              <p class="m-0 break-words" *ngIf="atraccion.ubicacion"><strong class="font-semibold text-tinta">{{ 'ciudad.ubicacion' | translate }}</strong> {{ atraccion | dato:'ubicacion.direccion' }}</p>
-              <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.tipo' | translate }}</strong> {{ atraccion | dato:'tipo' }}</p>
-              <p class="m-0 break-words" *ngIf="atraccion.valoracion"><strong class="font-semibold text-tinta">{{ 'ciudad.valoracion' | translate }}</strong> <span class="inline-flex rounded-full border border-solid border-superficie-resalte bg-superficie-clara px-2.5 py-0.5 font-semibold tabular-nums text-marca-texto">{{ atraccion.valoracion }}</span></p>
-            </div>
+            <app-tarjeta-atraccion [atraccion]="atraccion" [indice]="i"></app-tarjeta-atraccion>
           </li>
         </ul>
       </section>

@@ -1,0 +1,81 @@
+<div class="modal-fondo">
+  <div class="modal max-w-3xl" role="dialog" aria-modal="true" aria-labelledby="vp-titulo" appDialogo (cerrar)="cerrar.emit()">
+
+    <!-- Cabecera: título y selector de idioma de la vista previa -->
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h2 id="vp-titulo" class="m-0 text-xl font-bold">{{ (atraccion ? 'admin.catalogo.vp.tituloAtraccion' : 'admin.catalogo.vp.tituloCiudad') | translate }}</h2>
+      <div class="flex items-center gap-1.5" role="group" [attr.aria-label]="'admin.catalogo.vp.ver' | translate">
+        <span class="mr-1 text-xs font-semibold text-tinta-suave">{{ 'admin.catalogo.vp.ver' | translate }}</span>
+        <button type="button" class="btn min-h-9 px-3 py-1.5 text-xs" [ngClass]="idioma === 'es' ? 'btn-primario' : 'btn-secundario'" [attr.aria-pressed]="idioma === 'es'" (click)="cambiarIdioma('es')">{{ 'admin.catalogo.espanol' | translate }}</button>
+        <button type="button" class="btn min-h-9 px-3 py-1.5 text-xs" [ngClass]="idioma === 'en' ? 'btn-primario' : 'btn-secundario'" [attr.aria-pressed]="idioma === 'en'" (click)="cambiarIdioma('en')">{{ 'admin.catalogo.ingles' | translate }}</button>
+      </div>
+    </header>
+
+    <!-- Resumen: si se puede guardar tranquilo o si falta algo -->
+    <p class="m-0 mb-4 rounded-lg border border-solid px-3 py-2 text-sm font-semibold" role="status"
+      [ngClass]="listo ? 'border-exito bg-exito/10 text-exito' : 'border-peligro bg-peligro-fondo text-peligro-oscuro'">
+      {{ (listo ? 'admin.catalogo.vp.listo' : 'admin.catalogo.vp.faltan') | translate }}
+    </p>
+
+    <!-- Así lo ve un visitante -->
+    @if (atraccion && vistaAtraccion) {
+      <div class="mb-4 rounded-2xl border border-solid border-superficie-linea bg-fondo/95 p-4 shadow-sm sm:p-5">
+        <app-tarjeta-atraccion [atraccion]="vistaAtraccion" [indice]="indice"></app-tarjeta-atraccion>
+      </div>
+    } @else if (vistaCiudad) {
+      <div class="mb-4 space-y-3 rounded-2xl border border-solid border-superficie-linea bg-fondo/95 p-4 text-sm leading-relaxed text-tinta-suave shadow-sm sm:p-5">
+        <h3 class="m-0 break-words text-2xl font-bold text-tinta">{{ vistaCiudad.nombre || ('admin.catalogo.sinNombre' | translate) }}</h3>
+        <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.actividades' | translate }}</strong> {{ vistaCiudad.actividades }}</p>
+        <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.consejos' | translate }}</strong> {{ vistaCiudad.consejos }}</p>
+        <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.comentarios' | translate }}</strong> {{ vistaCiudad.comentarios }}</p>
+      </div>
+    }
+
+    <!-- Mapa: el pin de la atracción (o las atracciones de la ciudad) y el centro de la ciudad en rojo -->
+    <h3 class="m-0 mb-2 text-sm font-bold">{{ 'admin.catalogo.vp.mapa' | translate }}</h3>
+    @if (atraccion ? tieneCoordenadas : hayMapaCiudad) {
+      <app-mapa-atracciones class="mb-4 block" [atracciones]="atraccionesMapa" [centro]="centro"></app-mapa-atracciones>
+      @if (centro) {
+        <p class="m-0 mb-4 text-xs text-tinta-suave">{{ 'admin.catalogo.vp.ayudaMapa' | translate }}</p>
+      }
+    } @else {
+      <p class="m-0 mb-4 rounded-lg border border-dashed border-superficie-borde px-3 py-3 text-sm text-tinta-suave">{{ 'admin.catalogo.vp.sinMapa' | translate }}</p>
+    }
+
+    <!-- Lista de chequeo de los datos obligatorios -->
+    @if (requeridos.length) {
+      <h3 class="m-0 mb-2 text-sm font-bold">{{ 'admin.catalogo.vp.obligatorios' | translate }}</h3>
+      <ul class="m-0 mb-4 grid list-none gap-1 p-0 text-sm sm:grid-cols-2">
+        @for (campo of requeridos; track campo) {
+          <li class="flex items-center gap-2" [ngClass]="completo(campo) ? 'text-tinta' : 'font-semibold text-peligro'">
+            <span aria-hidden="true">{{ completo(campo) ? '✓' : '✗' }}</span>
+            {{ 'admin.catalogo.vp.campos.' + campo | translate }}
+            <span class="sr-only">{{ (completo(campo) ? 'admin.catalogo.vp.completo' : 'admin.catalogo.vp.falta') | translate }}</span>
+          </li>
+        }
+      </ul>
+    }
+
+    <!-- Estado de la foto: se prueba cargándola como la cargaría un visitante -->
+    @if (atraccion) {
+      <p class="m-0 mb-4 text-sm" role="status" aria-live="polite" [ngClass]="estadoImagen === 'rota' ? 'font-semibold text-peligro' : 'text-tinta-suave'">
+        {{ 'admin.catalogo.vp.imagen.' + estadoImagen | translate }}
+      </p>
+    }
+
+    <!-- Avisos que no impiden guardar -->
+    @if (avisos.length) {
+      <h3 class="m-0 mb-2 text-sm font-bold">{{ 'admin.catalogo.vp.avisos' | translate }}</h3>
+      <ul class="m-0 mb-4 list-disc space-y-1 pl-5 text-sm text-tinta-suave">
+        @for (aviso of avisos; track $index) {
+          <li>{{ aviso }}</li>
+        }
+      </ul>
+    }
+
+    <div class="mt-5 flex flex-wrap justify-end gap-2.5">
+      <button type="button" class="btn btn-secundario" data-foco-inicial (click)="cerrar.emit()">{{ 'admin.catalogo.vp.volver' | translate }}</button>
+      <button type="button" class="btn btn-primario" (click)="guardar.emit()">{{ 'comun.guardar' | translate }}</button>
+    </div>
+  </div>
+</div>

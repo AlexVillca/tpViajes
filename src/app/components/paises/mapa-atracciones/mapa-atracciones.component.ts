@@ -1,6 +1,7 @@
 import { Component, AfterViewInit, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy, inject } from '@angular/core';
 import * as L from 'leaflet';
 import { Subscription } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
 import { Atraccion } from '../../../models/interface/pais.interface';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { escaparHtml } from '../../../core/utils/html.util';
@@ -17,12 +18,15 @@ import { escaparHtml } from '../../../core/utils/html.util';
 })
 export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() atracciones: Atraccion[] = [];
+  /** Centro de la ciudad (opcional): se marca con un punto rojo. Lo usa la vista previa del panel de administración. */
+  @Input() centro: L.LatLngTuple | null = null;
   @Output() seleccionar = new EventEmitter<number>();
 
   /** Id único por si hay más de un mapa en la página. */
   readonly idMapa = `mapa-atracciones-${Math.random().toString(36).slice(2, 9)}`;
 
   private readonly idioma = inject(IdiomaService);
+  private readonly traductor = inject(TranslateService);
   private map?: L.Map;
   private capa?: L.LayerGroup;
   private subIdioma?: Subscription;
@@ -44,7 +48,8 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
   }
 
   ngOnChanges(cambios: SimpleChanges): void {
-    if (this.map && cambios['atracciones'] && !cambios['atracciones'].firstChange) {
+    const cambio = [cambios['atracciones'], cambios['centro']].some(c => c && !c.firstChange);
+    if (this.map && cambio) {
       this.pintar();
       this.encuadrar();
     }
@@ -86,6 +91,12 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
         })
         .addTo(this.capa!);
     });
+
+    if (this.centro) {
+      L.circleMarker(this.centro, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#dc2626', fillOpacity: 1, className: 'centro-ciudad' })
+        .bindTooltip(escaparHtml(this.traductor.instant('admin.catalogo.vp.centro')), { direction: 'top', className: 'tooltip-pais', offset: [0, -8] })
+        .addTo(this.capa);
+    }
   }
 
   private encuadrar(): void {
@@ -93,6 +104,7 @@ export class MapaAtraccionesComponent implements AfterViewInit, OnChanges, OnDes
     const puntos = this.atracciones
       .map(a => this.coords(a))
       .filter((c): c is L.LatLngTuple => c !== null);
+    if (this.centro) puntos.push(this.centro);
     if (!puntos.length) return;
     if (puntos.length === 1) {
       this.map.setView(puntos[0], 14);

@@ -9,8 +9,9 @@ import { FeedbackService } from '../../../core/service/feedback.service';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-confirmar.component';
 import { distanciaKm, esCoordenadaValida, mediana, Punto } from '../../../core/utils/geo';
+import { EstadoImagen, probarImagen } from '../../../core/utils/imagen.util';
+import { VistaPreviaCatalogoComponent } from './vista-previa/vista-previa-catalogo.component';
 
-type EstadoImagen = 'ok' | 'rota' | 'sin';
 interface ImagenRota { pais: Pais; ciudad: string; atraccion: string; }
 
 /**
@@ -27,22 +28,21 @@ const CAMPOS_ATRACCION = ['nombre', 'tipo', 'descripcion', 'horario'] as const;
 type CampoAtraccion = typeof CAMPOS_ATRACCION[number];
 /** Datos obligatorios de cada atracción nueva o modificada (la dirección y el horario son opcionales). */
 type CampoObligatorio = 'nombre' | 'tipo' | 'descripcion' | 'imagen' | 'latitud' | 'longitud';
+const CAMPOS_OBLIGATORIOS: CampoObligatorio[] = ['nombre', 'tipo', 'descripcion', 'imagen', 'latitud', 'longitud'];
+/** Datos de la vista previa: lo que se muestra y la lista de chequeo, calculados al abrirla (el formulario no se puede tocar mientras está abierta). */
+interface VistaPrevia {
+  ciudad: Ciudad;
+  atraccion: Atraccion | null;
+  indice: number;
+  centro: Punto | null;
+  km: number | null;
+  requeridos: string[];
+  incompletos: string[];
+}
 /** Cuántos km puede quedar una atracción lejos del centro de su ciudad antes de mostrar el aviso. */
 const DISTANCIA_MAXIMA_KM = 50;
 /** Máximo de caracteres de cada texto, igual que valida el backend. */
 const LARGOS: Record<string, number> = { nombre: 160, tipo: 300, horario: 300, direccion: 300 };
-
-/** Prueba si una imagen carga en el navegador (con tiempo máximo), igual que la vería un visitante. */
-export function probarImagen(url: string | undefined, tiempoMs = 15000): Promise<EstadoImagen> {
-  if (!url || (!url.includes('://') && !url.startsWith('assets/'))) return Promise.resolve('sin');
-  return new Promise(resolver => {
-    const img = new Image();
-    const reloj = setTimeout(() => { img.src = ''; resolver('rota'); }, tiempoMs);
-    img.onload = () => { clearTimeout(reloj); resolver(img.naturalWidth > 1 ? 'ok' : 'rota'); };
-    img.onerror = () => { clearTimeout(reloj); resolver('rota'); };
-    img.src = url;
-  });
-}
 
 /**
  * Catálogo: lista de países (con buscador y estado oculto/visible) y editor del país elegido.
@@ -54,7 +54,7 @@ export function probarImagen(url: string | undefined, tiempoMs = 15000): Promise
 @Component({
   selector: 'app-admin-catalogo',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslatePipe, PopUpConfirmarComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, PopUpConfirmarComponent, VistaPreviaCatalogoComponent],
   templateUrl: './admin-catalogo.component.html'
 })
 export class AdminCatalogoComponent implements OnInit {
@@ -380,14 +380,57 @@ export class AdminCatalogoComponent implements OnInit {
   /** Primer lugar con datos sin completar (para llevar al administrador hasta ahí), o null si está todo bien. */
   private primerProblema(): { ciudad: number; atraccion: number | null } | null {
     const ciudades = this.borrador?.ciudades ?? [];
-    const campos: CampoObligatorio[] = ['nombre', 'tipo', 'descripcion', 'imagen', 'latitud', 'longitud'];
     for (let ci = 0; ci < ciudades.length; ci++) {
       const c = ciudades[ci];
       if (this.faltaCiudad(c, 'nombre') || this.faltaCiudad(c, 'latitud')) return { ciudad: ci, atraccion: null };
-      const ai = (c.atracciones ?? []).findIndex(a => this.hayQueRevisar(c, a) && campos.some(campo => !this.cumple(a, campo)));
+      const ai = (c.atracciones ?? []).findIndex(a => this.hayQueRevisar(c, a) && CAMPOS_OBLIGATORIOS.some(campo => !this.cumple(a, campo)));
       if (ai >= 0) return { ciudad: ci, atraccion: ai };
     }
     return null;
+  }
+
+  // ---------- Vista previa ----------
+
+  /** Vista previa abierta (null si está cerrada). */
+  vistaPrevia: VistaPrevia | null = null;
+
+  /**
+   * Abre la vista previa de una atracción (por su posición en la ciudad) o, con null, de la ciudad.
+   * Cómo: calcula una sola vez qué datos obligatorios faltan, el centro de referencia y la distancia, y se
+   * los entrega a la ventana; ahí se ve como lo vería un visitante y se puede guardar o volver a editar.
+   */
+  abrirVistaPrevia(indice: number | null): void {
+    const c = this.ciudad;
+    if (!c) return;
+    const a = indice === null ? null : c.atracciones?.[indice] ?? null;
+    if (a) {
+      this.vistaPrevia = {
+        ciudad: c, atraccion: a, indice: indice as number, centro: this.centroDe(c, a), km: this.kmLejosDeCiudad(c, a),
+        requeridos: [...CAMPOS_OBLIGATORIOS], incompletos: CAMPOS_OBLIGATORIOS.filter(campo => !this.cumple(a, campo))
+      };
+      return;
+    }
+    const incompletos: string[] = [];
+    if (this.esNueva(c)) {
+      if (!(c.nombre ?? '').trim()) incompletos.push('nombre');
+      if (!esCoordenadaValida(c.latitud, c.longitud)) incompletos.push('latitud', 'longitud');
+    }
+    if ((c.atracciones ?? []).some(x => this.hayQueRevisar(c, x) && CAMPOS_OBLIGATORIOS.some(campo => !this.cumple(x, campo)))) incompletos.push('atracciones');
+    this.vistaPrevia = {
+      ciudad: c, atraccion: null, indice: 0,
+      centro: esCoordenadaValida(c.latitud, c.longitud) ? [c.latitud as number, c.longitud as number] : null, km: null,
+      requeridos: this.esNueva(c) ? ['nombre', 'latitud', 'longitud', 'atracciones'] : ['atracciones'], incompletos
+    };
+  }
+
+  cerrarVistaPrevia(): void {
+    this.vistaPrevia = null;
+  }
+
+  /** "Guardar" desde la vista previa: la cierra y guarda igual que el botón de la barra (con las mismas validaciones). */
+  guardarDesdeVista(): void {
+    this.vistaPrevia = null;
+    this.guardar();
   }
 
   // ---------- Aviso de coordenadas lejos de la ciudad ----------

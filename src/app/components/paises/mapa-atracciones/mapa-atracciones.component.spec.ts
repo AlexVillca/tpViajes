@@ -36,6 +36,14 @@ describe('MapaAtraccionesComponent - teclado y nombres', () => {
     expect(mapa.scrollWheelZoom.enabled()).toBeTrue();
   });
 
+  it('si recibe el centro de la ciudad, lo marca aparte de los pines de las atracciones', () => {
+    fixture.componentRef.setInput('centro', [41.9, 12.5]);
+    fixture.detectChanges();
+    const capa = (fixture.componentInstance as unknown as { capa: L.LayerGroup }).capa;
+    expect(capa.getLayers().filter(l => l instanceof L.CircleMarker).length).toBe(1);
+    expect(pines().length).toBe(2);
+  });
+
   it('Enter o Espacio sobre un pin llevan a su tarjeta, como el clic', () => {
     const elegidos: number[] = [];
     fixture.componentInstance.seleccionar.subscribe((i: number) => elegidos.push(i));

@@ -199,6 +199,38 @@ describe('AdminCatalogoComponent - edición bilingüe y ciudades nuevas', () => 
     expect(componente.faltaCiudad(componente.ciudad!, 'latitud')).toBeTrue();
   });
 
+  it('la vista previa de una atracción se abre con sus datos y lo que le falta, y "Guardar" valida igual que siempre', () => {
+    const { fixture, componente, admin } = crear();
+    const { c, a } = atraccionNueva(componente);
+    a.nombre = 'Foro';
+    c.latitud = 41.9; c.longitud = 12.5;
+    componente.abrirVistaPrevia(c.atracciones!.length - 1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-vista-previa-catalogo')).not.toBeNull();
+    expect(componente.vistaPrevia!.incompletos).toEqual(['tipo', 'descripcion', 'imagen', 'latitud', 'longitud']);
+    componente.guardarDesdeVista();
+    fixture.detectChanges();
+    expect(componente.vistaPrevia).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-vista-previa-catalogo')).toBeNull();
+    expect(admin.actualizarPais).not.toHaveBeenCalled();
+    expect(componente.falta(c, a, 'tipo')).toBeTrue();
+  });
+
+  it('cada atracción y la ciudad tienen su botón de vista previa; la de una ciudad nueva pide nombre y coordenadas', () => {
+    const { fixture, componente } = crear();
+    atraccionNueva(componente);
+    fixture.detectChanges();
+    const textos = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button')).map(b => b.textContent!.trim());
+    expect(textos.filter(t => t === 'Vista previa').length).toBe(componente.ciudad!.atracciones!.length);
+    expect(textos).toContain('Vista previa de la ciudad');
+    componente.agregarCiudad();
+    componente.abrirVistaPrevia(null);
+    expect(componente.vistaPrevia!.requeridos).toEqual(['nombre', 'latitud', 'longitud', 'atracciones']);
+    expect(componente.vistaPrevia!.incompletos).toEqual(['nombre', 'latitud', 'longitud']);
+    componente.cerrarVistaPrevia();
+    expect(componente.vistaPrevia).toBeNull();
+  });
+
   it('avisa cuando la atracción queda a más de 50 km del centro de la ciudad', () => {
     const { componente } = crear();
     const { c, a } = atraccionNueva(componente);

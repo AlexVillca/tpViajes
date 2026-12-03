@@ -572,6 +572,38 @@ export const en: Diccionario = {
       lejosDeCiudad: 'This attraction is {{km}} km from the city center. Check that the latitude and longitude are correct.',
       coordenadasCiudad: 'City center coordinates',
       coordenadasCiudadAyuda: 'Used only in the panel, to warn when an attraction is too far away. They are not shown on the city page.',
+      vp: {
+        boton: 'Preview',
+        botonCiudad: 'Preview city',
+        tituloAtraccion: 'Attraction preview',
+        tituloCiudad: 'City preview',
+        ver: 'View in:',
+        listo: 'All set: every required field is filled in.',
+        faltan: 'Required fields are missing: check the list below before saving.',
+        mapa: 'Location on the map',
+        ayudaMapa: 'The red dot is the center of the city (or, if it has none, the midpoint of its attractions).',
+        sinMapa: 'It cannot be shown on the map without valid coordinates.',
+        centro: 'City center',
+        obligatorios: 'Required fields',
+        avisos: 'To review (they do not stop you from saving)',
+        completo: 'complete',
+        falta: 'missing',
+        volver: 'Back to editing',
+        avisoIngles: 'The English translation is missing for: {{campos}}. If left empty, Spanish is shown.',
+        avisoDireccion: 'It has no address: the card will show an empty location.',
+        avisoSinTextos: 'The city has no: {{campos}}. The public page shows them.',
+        avisoSinAtracciones: 'The city has no attractions yet.',
+        imagen: {
+          probando: 'Checking that the image loads…',
+          ok: 'The image loads fine.',
+          rota: 'The image does not load: check the link.',
+          sin: 'There is no valid image yet.'
+        },
+        campos: {
+          nombre: 'Name', tipo: 'Type', descripcion: 'Description', imagen: 'Image with a valid link', latitud: 'Valid latitude', longitud: 'Valid longitude',
+          atracciones: 'New or changed attractions with all their data', actividades: 'Activities', consejos: 'Tips', comentarios: 'Comments'
+        }
+      },
       ayudaIdiomas: 'Each text is entered in Spanish and in English. If the English one is left empty, the app shows the Spanish one.',
       nombrePaisFijo: 'The Spanish name of the country is not changed from the panel.',
       visaNecesaria: 'A visa is required',
