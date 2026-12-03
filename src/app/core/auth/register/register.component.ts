@@ -1,3 +1,4 @@
+import { usuarioSinTrucos, contrasenaNoTrivial } from '../../../validators/credenciales.validator';
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -23,9 +24,9 @@ export class RegisterComponent {
   registroExitoso = false;
   fb = inject(FormBuilder)
   formulario = this.fb.nonNullable.group({
-    username:["",[Validators.required,Validators.minLength(4),Validators.maxLength(20),Validators.pattern(/^[^@]+$/)]],
+    username:["",[Validators.required,Validators.minLength(4),Validators.maxLength(20),Validators.pattern(/^[^@]+$/),usuarioSinTrucos]],
     email:["",[Validators.required,Validators.email]],
-    password:["",[Validators.required,Validators.minLength(8),Validators.maxLength(20)]],
+    password:["",[Validators.required,Validators.minLength(8),Validators.maxLength(20),contrasenaNoTrivial]],
 
   });
   user:Usuario = {

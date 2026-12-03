@@ -12,6 +12,7 @@
             <div class="mensaje-error" *ngIf="formulario.controls['username']?.errors?.['minlength']">{{ 'registro.usuarioMinimo' | translate }}</div>
             <div class="mensaje-error" *ngIf="formulario.controls['username']?.errors?.['maxlength']">{{ 'registro.usuarioMaximo' | translate }}</div>
             <div class="mensaje-error" *ngIf="formulario.controls['username']?.errors?.['pattern']">{{ 'registro.usuarioArroba' | translate }}</div>
+            <div class="mensaje-error" *ngIf="formulario.controls['username']?.errors?.['usuarioRaro']">{{ 'registro.usuarioRaro' | translate }}</div>
           </div>
           <div *ngIf="userNameInvalid" class="mensaje-error">{{ 'registro.usuarioEnUso' | translate }}</div>
         </div>
@@ -33,6 +34,7 @@
             <div class="mensaje-error" *ngIf="formulario.controls['password']?.errors?.['required']">{{ 'registro.contrasenaRequerida' | translate }}</div>
             <div class="mensaje-error" *ngIf="formulario.controls['password']?.errors?.['minlength']">{{ 'registro.contrasenaMinimo' | translate }}</div>
             <div class="mensaje-error" *ngIf="formulario.controls['password']?.errors?.['maxlength']">{{ 'registro.contrasenaMaximo' | translate }}</div>
+            <div class="mensaje-error" *ngIf="formulario.controls['password']?.errors?.['contrasenaDebil']">{{ 'registro.contrasenaDebil' | translate }}</div>
           </div>
         </div>
 

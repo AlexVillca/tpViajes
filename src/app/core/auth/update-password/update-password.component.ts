@@ -1,3 +1,4 @@
+import { usuarioSinTrucos, contrasenaNoTrivial } from '../../../validators/credenciales.validator';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -27,7 +28,7 @@ export class UpdatePasswordComponent implements OnInit {
 
   formularioUpdate: FormGroup = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
-    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(20)]],
+    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(20), contrasenaNoTrivial]],
     confirmPassword: ['', [Validators.required]]
   });
 

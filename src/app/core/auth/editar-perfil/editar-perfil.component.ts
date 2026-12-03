@@ -1,3 +1,4 @@
+import { usuarioSinTrucos, contrasenaNoTrivial } from '../../../validators/credenciales.validator';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -25,7 +26,7 @@ export class EditarPerfilComponent implements OnInit {
   private readonly router = inject(Router);
 
   formulario = this.fb.nonNullable.group({
-    username: ['', [Validators.required, Validators.minLength(4), Validators.maxLength(20), Validators.pattern(/^[^@]+$/)]],
+    username: ['', [Validators.required, Validators.minLength(4), Validators.maxLength(20), Validators.pattern(/^[^@]+$/), usuarioSinTrucos]],
     email: ['', [Validators.required, Validators.email]]
   });
 
