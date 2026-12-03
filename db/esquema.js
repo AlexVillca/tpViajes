@@ -73,6 +73,42 @@ async function asegurarEsquema(pool) {
       CONSTRAINT fk_limites_usuario FOREIGN KEY (cuenta_id) REFERENCES usuarios (id) ON DELETE CASCADE
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
   `);
+  // Fase 3. Viajes del planificador: cada uno con sus días, y cada día con sus atracciones (en JSON).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS viajes (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      usuario_id CHAR(36) NOT NULL,
+      nombre VARCHAR(80) NOT NULL,
+      dias JSON NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+      INDEX idx_viajes_usuario (usuario_id),
+      CONSTRAINT fk_viajes_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
+  // Fase 3. Países que cada cuenta marcó como visitados o pendientes (el mapa de "dónde estuve").
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS paises_marcados (
+      usuario_id CHAR(36) NOT NULL,
+      codigo VARCHAR(8) NOT NULL,
+      estado VARCHAR(10) NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (usuario_id, codigo),
+      CONSTRAINT chk_paises_marcados_estado CHECK (estado IN ('visitado', 'pendiente')),
+      CONSTRAINT fk_paises_marcados_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
+  // Fase 3. Clima promedio de cada mes por ciudad ("mejor época para viajar"): se calcula una sola vez con
+  // 10 años de datos históricos y queda guardado acá, para no volver a pedirlos.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS clima_mensual (
+      pais_id VARCHAR(36) NOT NULL,
+      ciudad VARCHAR(160) NOT NULL,
+      datos JSON NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (pais_id, ciudad)
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
   // Mensajes del formulario de contacto, para leerlos desde el panel.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mensajes_contacto (

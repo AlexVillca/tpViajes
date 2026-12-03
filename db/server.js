@@ -1312,6 +1312,236 @@ app.get('/admin/registro', requiereAdmin, h(async (req, res) => {
   })));
 }));
 
+// ============================================================
+// Fase 3: planificador de viajes, países marcados ("dónde estuve") y clima de cada mes
+// ============================================================
+
+// ---------- Planificador de viajes ----------
+// Cada viaje es de una cuenta y tiene días; cada día, una lista ordenada de atracciones del catálogo.
+// Una atracción se guarda por su país, su ciudad y su nombre (como los favoritos): las coordenadas y la
+// foto las saca el front del catálogo, así que si un admin las corrige, el viaje las toma solo.
+const MAX_VIAJES = 20;
+const MAX_DIAS = 30;
+const MAX_ATRACCIONES_POR_DIA = 25;
+const ERROR_NOMBRE_VIAJE = 'El viaje necesita un nombre (hasta 80 caracteres).';
+
+/** Deja los días de un viaje solo con los datos esperados, o devuelve null si algo no tiene la forma correcta. */
+function limpiarDias(dias) {
+  if (!Array.isArray(dias) || dias.length < 1 || dias.length > MAX_DIAS) return null;
+  const limpios = [];
+  for (const dia of dias) {
+    if (!dia || typeof dia !== 'object' || !Array.isArray(dia.atracciones) || dia.atracciones.length > MAX_ATRACCIONES_POR_DIA) return null;
+    const atracciones = [];
+    for (const a of dia.atracciones) {
+      if (!a || !textoCorto(a.paisId, 36) || !textoCorto(a.ciudad, 160) || !textoCorto(a.nombre, 160)) return null;
+      atracciones.push({ paisId: a.paisId, ciudad: a.ciudad, nombre: a.nombre });
+    }
+    limpios.push({ atracciones });
+  }
+  return limpios;
+}
+
+const viajePublico = (f) => ({ id: f.id, nombre: f.nombre, dias: parseJson(f.dias, []), actualizado: f.updated_at });
+
+/** El viaje del pedido, si existe y es de la cuenta de la sesión. Si no, responde 404 o 403 y devuelve null. */
+async function viajePropio(req, res) {
+  const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ?', [req.params.id]);
+  const viaje = filas[0];
+  if (!viaje) { res.status(404).json({ error: 'Viaje no encontrado.' }); return null; }
+  if (!mismoId(viaje.usuario_id, req.usuario.id)) { res.status(403).json({ error: 'Solo podés ver y cambiar tus propios viajes.' }); return null; }
+  return viaje;
+}
+
+app.get('/viajes', requiereAuth, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT * FROM viajes WHERE usuario_id = ? ORDER BY updated_at DESC', [req.usuario.id]);
+  return res.json(filas.map(viajePublico));
+}));
+
+// Un viaje nuevo arranca con un día vacío.
+app.post('/viajes', requiereAuth, h(async (req, res) => {
+  const { nombre } = req.body || {};
+  if (!textoCorto(nombre, 80)) return res.status(400).json({ error: ERROR_NOMBRE_VIAJE });
+  const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM viajes WHERE usuario_id = ?', [req.usuario.id]);
+  if (Number(n) >= MAX_VIAJES) return res.status(400).json({ error: `Podés tener hasta ${MAX_VIAJES} viajes.` });
+  const id = nuevoId();
+  try {
+    await pool.query('INSERT INTO viajes (id, usuario_id, nombre, dias) VALUES (?, ?, ?, ?)',
+      [id, req.usuario.id, nombre.trim(), JSON.stringify([{ atracciones: [] }])]);
+  } catch (error) {
+    // La cuenta se borró, pero su sesión todavía era válida.
+    if (error?.code === 'ER_NO_REFERENCED_ROW_2') return res.status(401).json({ error: 'La cuenta ya no existe.' });
+    throw error;
+  }
+  const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ?', [id]);
+  return res.status(201).json(viajePublico(filas[0]));
+}));
+
+app.get('/viajes/:id', requiereAuth, h(async (req, res) => {
+  const viaje = await viajePropio(req, res);
+  if (viaje) return res.json(viajePublico(viaje));
+}));
+
+// Cambia el nombre, los días o las dos cosas.
+app.patch('/viajes/:id', requiereAuth, h(async (req, res) => {
+  const viaje = await viajePropio(req, res);
+  if (!viaje) return;
+  const { nombre, dias } = req.body || {};
+  const cambios = {};
+  if (nombre !== undefined) {
+    if (!textoCorto(nombre, 80)) return res.status(400).json({ error: ERROR_NOMBRE_VIAJE });
+    cambios.nombre = nombre.trim();
+  }
+  if (dias !== undefined) {
+    const limpios = limpiarDias(dias);
+    if (!limpios) {
+      return res.status(400).json({ error: `Los días no tienen el formato esperado (de 1 a ${MAX_DIAS} días y hasta ${MAX_ATRACCIONES_POR_DIA} atracciones por día).` });
+    }
+    cambios.dias = JSON.stringify(limpios);
+  }
+  if (Object.keys(cambios).length === 0) return res.status(400).json({ error: 'No hay cambios para guardar.' });
+  const sets = Object.keys(cambios).map(c => `${c} = ?`).join(', ');
+  await pool.query(`UPDATE viajes SET ${sets} WHERE id = ?`, [...Object.values(cambios), viaje.id]);
+  const [filas] = await pool.query('SELECT * FROM viajes WHERE id = ?', [viaje.id]);
+  return res.json(viajePublico(filas[0]));
+}));
+
+app.delete('/viajes/:id', requiereAuth, h(async (req, res) => {
+  const viaje = await viajePropio(req, res);
+  if (!viaje) return;
+  await pool.query('DELETE FROM viajes WHERE id = ?', [viaje.id]);
+  return res.status(204).end();
+}));
+
+// ---------- Países marcados ("dónde estuve") ----------
+// Cada cuenta marca países del catálogo como visitados o pendientes. Se identifican por su código (AR, ES...).
+const ESTADOS_PAIS = ['visitado', 'pendiente'];
+const codigoDe = (texto) => String(texto || '').trim().toUpperCase();
+
+app.get('/mis-paises', requiereAuth, h(async (req, res) => {
+  const [filas] = await pool.query('SELECT codigo, estado FROM paises_marcados WHERE usuario_id = ? ORDER BY codigo', [req.usuario.id]);
+  return res.json(filas.map(f => ({ codigo: f.codigo, estado: f.estado })));
+}));
+
+app.put('/mis-paises/:codigo', requiereAuth, h(async (req, res) => {
+  const codigo = codigoDe(req.params.codigo);
+  const { estado } = req.body || {};
+  if (!ESTADOS_PAIS.includes(estado)) return res.status(400).json({ error: 'El estado tiene que ser "visitado" o "pendiente".' });
+  const [paises] = await pool.query('SELECT id FROM paises WHERE codigo = ? AND visible = 1 LIMIT 1', [codigo]);
+  if (!paises.length) return res.status(404).json({ error: 'Ese país no está en el catálogo.' });
+  try {
+    await pool.query('INSERT INTO paises_marcados (usuario_id, codigo, estado) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE estado = ?',
+      [req.usuario.id, codigo, estado, estado]);
+  } catch (error) {
+    if (error?.code === 'ER_NO_REFERENCED_ROW_2') return res.status(401).json({ error: 'La cuenta ya no existe.' });
+    throw error;
+  }
+  return res.json({ codigo, estado });
+}));
+
+app.delete('/mis-paises/:codigo', requiereAuth, h(async (req, res) => {
+  await pool.query('DELETE FROM paises_marcados WHERE usuario_id = ? AND codigo = ?', [req.usuario.id, codigoDe(req.params.codigo)]);
+  return res.status(204).end();
+}));
+
+// ---------- Clima de cada mes ("mejor época para viajar") ----------
+// Promedios de 10 años (2015 a 2024) del archivo histórico de Open-Meteo, que es gratuito. Se calculan una sola
+// vez por ciudad y quedan en la tabla clima_mensual: las siguientes visitas los leen de ahí.
+const CLIMA_DESDE = 2015;
+const CLIMA_HASTA = 2024;
+const URL_ARCHIVO_CLIMA = 'https://archive-api.open-meteo.com/v1/archive';
+const URL_BUSCADOR_LUGARES = 'https://geocoding-api.open-meteo.com/v1/search';
+// Si llegan dos pedidos de la misma ciudad mientras se calcula, los dos esperan el mismo cálculo.
+const calculandoClima = new Map();
+
+const promedio = (valores) => (valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null);
+const conDecimal = (valor) => (valor === null ? null : Math.round(valor * 10) / 10);
+
+/**
+ * Dónde está una ciudad del catálogo: el centro de sus atracciones (que tienen coordenadas cargadas) o, si
+ * ninguna tiene, el resultado del buscador de lugares que corresponda a ese país.
+ */
+async function coordenadasDe(pais, ciudad) {
+  const puntos = (ciudad.atracciones || []).map(a => a.ubicacion)
+    .filter(u => u && typeof u.latitud === 'number' && typeof u.longitud === 'number' && !(u.latitud === 0 && u.longitud === 0));
+  if (puntos.length) {
+    const tresDecimales = (valor) => Math.round(valor * 1000) / 1000; // unos 100 metros: alcanza para el clima
+    return { latitud: tresDecimales(promedio(puntos.map(p => p.latitud))), longitud: tresDecimales(promedio(puntos.map(p => p.longitud))) };
+  }
+  const respuesta = await fetch(`${URL_BUSCADOR_LUGARES}?name=${encodeURIComponent(ciudad.nombre)}&count=10&language=es&format=json`, { signal: AbortSignal.timeout(10000) });
+  if (!respuesta.ok) return null;
+  const lugar = ((await respuesta.json()).results || []).find(r => codigoDe(r.country_code) === codigoDe(pais.codigo));
+  return lugar ? { latitud: lugar.latitude, longitud: lugar.longitude } : null;
+}
+
+/**
+ * Promedios de cada mes a partir de los datos diarios: temperatura máxima y mínima, lluvia total del mes
+ * y días con lluvia (1 mm o más). La lluvia y los días se suman por mes de cada año y después se promedian.
+ */
+function promediosPorMes(diario) {
+  const meses = Array.from({ length: 12 }, () => ({ maximas: [], minimas: [], lluvia: new Map(), dias: new Map() }));
+  diario.time.forEach((fecha, i) => {
+    const [anio, numero] = fecha.split('-').map(Number);
+    const mes = meses[numero - 1];
+    if (typeof diario.temperature_2m_max[i] === 'number') mes.maximas.push(diario.temperature_2m_max[i]);
+    if (typeof diario.temperature_2m_min[i] === 'number') mes.minimas.push(diario.temperature_2m_min[i]);
+    const lluvia = diario.precipitation_sum[i];
+    if (typeof lluvia === 'number') {
+      mes.lluvia.set(anio, (mes.lluvia.get(anio) || 0) + lluvia);
+      mes.dias.set(anio, (mes.dias.get(anio) || 0) + (lluvia >= 1 ? 1 : 0));
+    }
+  });
+  return meses.map((mes, i) => ({
+    mes: i + 1,
+    maxima: conDecimal(promedio(mes.maximas)),
+    minima: conDecimal(promedio(mes.minimas)),
+    lluvia: Math.round(promedio([...mes.lluvia.values()]) ?? 0),
+    diasDeLluvia: Math.round(promedio([...mes.dias.values()]) ?? 0)
+  }));
+}
+
+/** Pide los 10 años de datos diarios, calcula los promedios y los guarda. */
+async function calcularClima(pais, ciudad) {
+  const lugar = await coordenadasDe(pais, ciudad);
+  if (!lugar) throw new Error(`no se encontró dónde queda ${ciudad.nombre}`);
+  const url = `${URL_ARCHIVO_CLIMA}?latitude=${lugar.latitud}&longitude=${lugar.longitud}` +
+    `&start_date=${CLIMA_DESDE}-01-01&end_date=${CLIMA_HASTA}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
+  const respuesta = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!respuesta.ok) throw new Error(`el archivo de clima respondió ${respuesta.status}`);
+  const diario = (await respuesta.json()).daily;
+  if (!diario?.time?.length) throw new Error('el archivo de clima no devolvió datos');
+  const datos = { desde: CLIMA_DESDE, hasta: CLIMA_HASTA, ...lugar, meses: promediosPorMes(diario) };
+  const json = JSON.stringify(datos);
+  await pool.query('INSERT INTO clima_mensual (pais_id, ciudad, datos) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE datos = ?',
+    [pais.id, ciudad.nombre, json, json]);
+  return datos;
+}
+
+app.get('/clima-mensual', h(async (req, res) => {
+  const { paisId, ciudad } = req.query;
+  if (!filtroValido(paisId) || !filtroValido(ciudad) || !ciudadYPaisValidos(ciudad, paisId)) {
+    return res.status(400).json({ error: 'Faltan la ciudad y el país.' });
+  }
+  const [guardado] = await pool.query('SELECT datos FROM clima_mensual WHERE pais_id = ? AND ciudad = ?', [paisId, ciudad]);
+  if (guardado[0]) return res.json(parseJson(guardado[0].datos));
+
+  // Solo se calcula para ciudades del catálogo: nadie puede hacer que el servidor pida datos de cualquier lugar.
+  const [paises] = await pool.query('SELECT * FROM paises WHERE id = ? AND visible = 1 LIMIT 1', [paisId]);
+  const pais = paises[0];
+  const datosCiudad = pais && (parseJson(pais.ciudades, []) || []).find(c => c.nombre === ciudad);
+  if (!datosCiudad) return res.status(404).json({ error: 'Esa ciudad no está en el catálogo.' });
+
+  const clave = `${pais.id}|${datosCiudad.nombre}`;
+  if (!calculandoClima.has(clave)) {
+    calculandoClima.set(clave, calcularClima(pais, datosCiudad).finally(() => calculandoClima.delete(clave)));
+  }
+  try {
+    return res.json(await calculandoClima.get(clave));
+  } catch (error) {
+    console.error(`No se pudo calcular el clima de ${clave}:`, error.message);
+    return res.status(502).json({ error: 'No se pudo calcular el clima de la ciudad. Probá de nuevo más tarde.' });
+  }
+}));
+
 // ---------- Salud y errores ----------
 app.get('/health', (req, res) => res.json({ ok: true }));
 
