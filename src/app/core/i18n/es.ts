@@ -450,7 +450,6 @@ export const es = {
     borrarViaje: 'Eliminar el viaje {{nombre}}',
     confirmarBorrar: '¿Querés eliminar el viaje {{nombre}}?',
     borrado: 'Viaje eliminado',
-    volver: 'Mis viajes',
     listo: 'Listo',
     cancelar: 'Cancelar',
     confirmarDescartar: '¿Querés descartar este viaje? Se elimina con las atracciones que ya agregaste.',

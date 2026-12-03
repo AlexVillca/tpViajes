@@ -1,15 +1,10 @@
 <main class="contenedor-pagina mb-10 mt-24 space-y-5 text-tinta sm:mt-28" aria-labelledby="viaje-titulo">
-  <!-- Fila superior: volver a Mis viajes a la izquierda; "Cancelar" (solo en un viaje recién creado) y "Listo" a la derecha -->
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <a routerLink="/viajes" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'viajes.volver' | translate }}</a>
-    @if (viaje && !cargando && !error) {
-      <div class="flex gap-2">
-        @if (esNuevo) {
-          <button type="button" class="btn btn-secundario !min-h-9 !px-4 !py-1.5" (click)="pedirDescartar()">{{ 'viajes.cancelar' | translate }}</button>
-        }
-        <button type="button" class="btn btn-primario !min-h-9 !px-4 !py-1.5" (click)="listo()">{{ 'viajes.listo' | translate }}</button>
-      </div>
+  <!-- Fila superior: "Cancelar" (solo en un viaje recién creado) y "Listo", a la derecha. "Listo" siempre está, así nunca se queda sin salida -->
+  <div class="flex justify-end gap-2">
+    @if (esNuevo && viaje) {
+      <button type="button" class="btn btn-secundario !min-h-9 !px-4 !py-1.5" (click)="pedirDescartar()">{{ 'viajes.cancelar' | translate }}</button>
     }
+    <button type="button" class="btn btn-primario !min-h-9 !px-4 !py-1.5" (click)="listo()">{{ 'viajes.listo' | translate }}</button>
   </div>
 
   @if (cargando) {

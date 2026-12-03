@@ -1,7 +1,7 @@
 import { Component, DestroyRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, debounceTime, forkJoin, map, of, Subject } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -52,7 +52,7 @@ const claveDe = (paisId: string, ciudad: string, atraccion: string): string => `
 @Component({
   selector: 'app-viaje-detalle',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, DatoPipe, MapaRecorridoComponent, PopUpConfirmarComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, DatoPipe, MapaRecorridoComponent, PopUpConfirmarComponent],
   templateUrl: './viaje-detalle.component.html'
 })
 export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGuardar {

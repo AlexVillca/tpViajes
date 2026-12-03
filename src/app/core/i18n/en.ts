@@ -448,7 +448,6 @@ export const en: Diccionario = {
     borrarViaje: 'Delete the trip {{nombre}}',
     confirmarBorrar: 'Do you want to delete the trip {{nombre}}?',
     borrado: 'Trip deleted',
-    volver: 'My trips',
     listo: 'Done',
     cancelar: 'Cancel',
     confirmarDescartar: 'Do you want to discard this trip? It will be deleted along with the attractions you already added.',
