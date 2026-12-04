@@ -39,11 +39,32 @@ describe('MiMapaComponent - límites del planisferio', () => {
     expect(mapa.getCenter().lat).toBeLessThan(85.1);
   });
 
-  it('no se puede alejar más de lo que hace falta para ver el planisferio completo', () => {
+  it('al entrar y al alejar al máximo se ve el planisferio completo, sin recortar', () => {
     mapa.setZoom(1, { animate: false });
-    const visible = mapa.getBounds();
-    expect(visible.getWest()).toBeGreaterThanOrEqual(-180.5);
-    expect(visible.getEast()).toBeLessThanOrEqual(180.5);
     expect(mapa.getZoom()).toBe(mapa.getMinZoom());
+    const visible = mapa.getBounds();
+    expect(visible.getWest()).toBeLessThanOrEqual(-180);
+    expect(visible.getEast()).toBeGreaterThanOrEqual(180);
+    expect(visible.getNorth()).toBeGreaterThanOrEqual(75);
+    expect(visible.getSouth()).toBeLessThanOrEqual(-55);
+  });
+
+  it('la vista inicial muestra todo el planisferio', () => {
+    const visible = mapa.getBounds();
+    expect(visible.getWest()).toBeLessThanOrEqual(-168);
+    expect(visible.getEast()).toBeGreaterThanOrEqual(180);
+  });
+
+  it('en una pantalla ancha (escritorio) y en una angosta (celular) se ve el planisferio completo al entrar', () => {
+    for (const [ancho, alto] of [[1280, 430], [390, 320]]) {
+      contenedor.style.width = `${ancho}px`;
+      contenedor.style.height = `${alto}px`;
+      mapa.invalidateSize({ animate: false });
+      mapa.fitBounds([[-55, -168], [75, 180]], { animate: false });
+      const visible = mapa.getBounds();
+      expect(visible.getWest()).withContext(`${ancho}px oeste`).toBeLessThanOrEqual(-168);
+      expect(visible.getEast()).withContext(`${ancho}px este`).toBeGreaterThanOrEqual(180);
+      expect(visible.getNorth()).withContext(`${ancho}px norte`).toBeGreaterThanOrEqual(75);
+    }
   });
 });

@@ -16,8 +16,8 @@ import { escaparHtml } from '../../core/utils/html.util';
 import { normalizarTexto } from '../../core/utils/texto.util';
 import { Pais } from '../../models/interface/pais.interface';
 
-/** Recuadro del planisferio (la proyección del mapa llega hasta ±85° de latitud). El mapa no se puede mover fuera de él. */
-const LIMITES_MAPA = L.latLngBounds([-85, -180], [85, 180]);
+/** Recuadro del planisferio (de la costa de la Antártida hasta el Ártico). El mapa no se puede mover fuera de él. */
+const LIMITES_MAPA = L.latLngBounds([-60, -180], [85, 180]);
 
 /** Propiedades de cada país del archivo del mapa (src/assets/mapa/paises.json, de Natural Earth). */
 interface PropiedadesPais { c: string | null; es: string; en: string; }
@@ -184,11 +184,15 @@ export class MiMapaComponent implements OnInit, OnDestroy {
     // El mapa se queda dentro del planisferio: maxBounds + maxBoundsViscosity 1 hacen de pared, así al arrastrar
     // más allá del borde no se ven zonas negras ni contornos repetidos.
     this.mapa = L.map(elemento, {
-      minZoom: 1, maxZoom: 7, zoomSnap: 0.5,
+      minZoom: 0, maxZoom: 7, zoomSnap: 0.5,
       maxBounds: LIMITES_MAPA, maxBoundsViscosity: 1, worldCopyJump: false
     }).fitBounds([[-55, -168], [75, 180]]);
-    // El zoom mínimo es el que hace que el planisferio llene el recuadro (no se puede alejar más, así no sobra fondo negro).
-    const ajustarZoomMinimo = (): void => { this.mapa?.setMinZoom(this.mapa.getBoundsZoom(LIMITES_MAPA, true)); };
+    // El zoom mínimo es el que muestra el planisferio completo (como al entrar): no se puede alejar más que eso.
+    const ajustarZoomMinimo = (): void => {
+      if (!this.mapa) return;
+      this.mapa.setMinZoom(0);   // se libera primero: getBoundsZoom no devuelve nada por debajo del mínimo actual
+      this.mapa.setMinZoom(this.mapa.getBoundsZoom(LIMITES_MAPA, false));
+    };
     ajustarZoomMinimo();
     this.mapa.on('resize', ajustarZoomMinimo);
     this.mapa.attributionControl.addAttribution('Natural Earth');
