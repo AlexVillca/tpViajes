@@ -350,6 +350,7 @@ export const es = {
     sinComentarios: 'Aún no hay comentarios',
     campo: 'Comentario',
     placeholder: 'Escribí tu comentario acá',
+    comentar: 'Comentar',
     minimo: 'Debe tener 3 letras o más',
     editarCampo: 'Editar comentario',
     paginacion: 'Paginación de comentarios',

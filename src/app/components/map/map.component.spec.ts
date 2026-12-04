@@ -24,6 +24,22 @@ describe('MapComponent', () => {
     expect(urls.every(u => u.includes('arcgisonline.com'))).toBeTrue();
   });
 
+  it('al dar la vuelta al planisferio vuelve a la copia donde están los puntos (worldCopyJump)', () => {
+    TestBed.configureTestingModule({ imports: [MapComponent], providers: [proveerTraducciones()] });
+    const fixture = TestBed.createComponent(MapComponent);
+    fixture.componentRef.setInput('lat', -34.6);
+    fixture.componentRef.setInput('lon', -58.4);
+    fixture.componentRef.setInput('nombre', 'Argentina');
+    fixture.componentRef.setInput('flagUrl', '');
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const mapa = (fixture.componentInstance as unknown as { map: L.Map }).map;
+    const activo = mapa.options.worldCopyJump;
+    fixture.destroy();
+    fixture.nativeElement.remove();
+    expect(activo).toBeTrue();
+  });
+
   it('al salir de la página destruye el mapa de Leaflet', () => {
     TestBed.configureTestingModule({ imports: [MapComponent], providers: [proveerTraducciones()] });
     const fixture = TestBed.createComponent(MapComponent);

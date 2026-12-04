@@ -348,6 +348,7 @@ export const en: Diccionario = {
     sinComentarios: 'No comments yet',
     campo: 'Comment',
     placeholder: 'Write your comment here',
+    comentar: 'Comment',
     minimo: 'Must be at least 3 characters long',
     editarCampo: 'Edit comment',
     paginacion: 'Comments pagination',

@@ -22,6 +22,11 @@ describe('MapaRecorridoComponent', () => {
     expect(mapa.scrollWheelZoom.enabled()).toBeTrue();
   });
 
+  it('al dar la vuelta al planisferio vuelve a la copia donde están los pines (worldCopyJump)', () => {
+    const mapa = (fixture.componentInstance as unknown as { map: L.Map }).map;
+    expect(mapa.options.worldCopyJump).toBeTrue();
+  });
+
   it('pone un pin numerado por parada, en orden, y una línea que las une; al cambiar el día se redibuja', () => {
     const pines = () => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.pin-atraccion')).map(p => p.textContent?.trim());
     // Como en la página: las paradas llegan antes de que se dibuje el mapa.

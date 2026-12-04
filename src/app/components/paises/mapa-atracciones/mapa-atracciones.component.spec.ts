@@ -36,6 +36,11 @@ describe('MapaAtraccionesComponent - teclado y nombres', () => {
     expect(mapa.scrollWheelZoom.enabled()).toBeTrue();
   });
 
+  it('al dar la vuelta al planisferio vuelve a la copia donde están los pines (worldCopyJump)', () => {
+    const mapa = (fixture.componentInstance as unknown as { map: L.Map }).map;
+    expect(mapa.options.worldCopyJump).toBeTrue();
+  });
+
   it('si recibe el centro de la ciudad, lo marca aparte de los pines de las atracciones', () => {
     fixture.componentRef.setInput('centro', [41.9, 12.5]);
     fixture.detectChanges();

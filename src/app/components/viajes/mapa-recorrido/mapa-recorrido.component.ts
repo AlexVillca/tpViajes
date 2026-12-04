@@ -31,7 +31,7 @@ export class MapaRecorridoComponent implements AfterViewInit, OnChanges, OnDestr
   private capa?: L.LayerGroup;
 
   ngAfterViewInit(): void {
-    this.map = L.map(this.idMapa, { scrollWheelZoom: true }).setView([20, 0], 2);
+    this.map = L.map(this.idMapa, { scrollWheelZoom: true, worldCopyJump: true }).setView([20, 0], 2);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics'

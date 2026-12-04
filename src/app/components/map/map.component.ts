@@ -75,7 +75,9 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.map?.remove();
     this.map = L.map('map', {
       center: [this.lat, this.lon],
-      zoom: 6
+      zoom: 6,
+      // Al dar la vuelta al planisferio el mapa vuelve a la copia donde están los puntos (igual que en Explorar).
+      worldCopyJump: true
     });
 
     // Mismo fondo satelital de Esri (con nombres y fronteras encima) que los mapas de Explorar el mundo
