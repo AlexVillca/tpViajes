@@ -110,20 +110,31 @@ describe('datos sensibles en las respuestas', () => {
   test('las rutas públicas no muestran emails', async () => {
     base.tablas.usuarios.find(u => u.id === ana.id).mejor_puntaje = 10;
     base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, mensaje: 'Hola' });
-    for (const ruta of ['/ranking', '/comentarios', '/valoraciones', '/paises']) {
+    for (const ruta of ['/ranking', `/comentarios?paisId=ar&ciudad=${encodeURIComponent('Córdoba')}`, '/valoraciones', '/paises']) {
       assert.doesNotMatch(JSON.stringify((await pedir('GET', ruta)).cuerpo), /@mail\.com/, ruta);
     }
   });
 
   test('las respuestas son JSON, nunca HTML: un "<script>" guardado no se ejecuta al pedirlo', async () => {
     await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: '<script>alert(1)</script>', ciudad: 'Córdoba', paisId: 'ar' } });
-    const r = await pedir('GET', '/comentarios');
+    const r = await pedir('GET', `/comentarios?paisId=ar&ciudad=${encodeURIComponent('Córdoba')}`);
     assert.match(r.headers.get('content-type'), /^application\/json/);
     assert.equal(r.cuerpo[0].mensaje, '<script>alert(1)</script>', 'se guarda como texto; el front lo muestra escapado');
   });
 
   test('el servidor no anuncia con qué está hecho (sin X-Powered-By)', async () => {
     assert.equal((await pedir('GET', '/health')).headers.get('x-powered-by'), null);
+  });
+
+  test('todas las respuestas traen las cabeceras de seguridad, también los errores (informe de evaluación del 03/12/2026)', async () => {
+    for (const [metodo, ruta] of [['GET', '/health'], ['GET', '/no-existe'], ['POST', '/login']]) {
+      const h = (await pedir(metodo, ruta, metodo === 'POST' ? { cuerpo: {} } : {})).headers;
+      assert.equal(h.get('x-content-type-options'), 'nosniff', ruta);
+      assert.equal(h.get('x-frame-options'), 'DENY', ruta);
+      assert.equal(h.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'", ruta);
+      assert.equal(h.get('referrer-policy'), 'no-referrer', ruta);
+      assert.match(h.get('strict-transport-security'), /^max-age=\d+/, ruta);
+    }
   });
 });
 
@@ -149,6 +160,21 @@ describe('CORS y pedidos desde otros sitios (CSRF)', () => {
   test('otro sitio no recibe permiso de CORS: el navegador no le deja leer la respuesta', async () => {
     const r = await pedir('GET', '/paises', { origen: 'https://sitio-malicioso.example' });
     assert.equal(r.headers.get('access-control-allow-origin'), null);
+  });
+
+  test('en desarrollo, la app local en otro puerto también puede usar la API (informe de evaluación del 03/12/2026)', async () => {
+    for (const origen of ['http://localhost:4201', 'http://127.0.0.1:8080', 'http://localhost']) {
+      assert.equal((await pedir('GET', '/paises', { origen })).headers.get('access-control-allow-origin'), origen, origen);
+    }
+    const login = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const r = await pedir('POST', '/comentarios', { cookie: cookieDe(login), origen: 'http://localhost:4201', cuerpo: { mensaje: 'Desde otro puerto', ciudad: 'Córdoba', paisId: 'ar' } });
+    assert.equal(r.status, 201);
+  });
+
+  test('un dominio que solo empieza o termina parecido a localhost no pasa por local', async () => {
+    for (const origen of ['http://localhost.sitio-malicioso.example', 'http://localhost:4200.sitio-malicioso.example', 'https://localhost:4200', 'http://mi-localhost:4200']) {
+      assert.equal((await pedir('GET', '/paises', { origen })).headers.get('access-control-allow-origin'), null, origen);
+    }
   });
 
   test('la consulta previa (OPTIONS) del front permitido se responde con los métodos aceptados', async () => {

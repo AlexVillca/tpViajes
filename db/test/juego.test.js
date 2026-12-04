@@ -67,6 +67,20 @@ describe('preguntas', () => {
     }
   });
 
+  test('las dos partes de un país con la misma bandera nunca salen juntas, y se ven sin la aclaración entre paréntesis (informe de evaluación del 03/12/2026)', async () => {
+    // Quedan Argentina, Brasil, Chile y las dos partes de Egipto: cuatro banderas distintas para cinco países.
+    base.tablas.paises = base.tablas.paises.filter(p => ['ar', 'br', 'cl'].includes(p.id));
+    for (const [id, nombre, en] of [['eg-af', 'Egipto (parte africana)', 'Egypt (African part)'], ['eg-as', 'Egipto (parte asiática)', 'Egypt (Asian part)']]) {
+      base.agregarPais({ id, nombre, codigo: 'EG', bandera: 'https://banderas.ejemplo/eg.svg', en: { nombre: en } });
+    }
+    for (let i = 0; i < 30; i++) {
+      const { cuerpo } = await empezar();
+      const egipcios = cuerpo.pregunta.opciones.filter(o => o.id.startsWith('eg-'));
+      assert.equal(egipcios.length, 1, 'sale una sola de las dos partes');
+      assert.deepEqual([egipcios[0].nombre, egipcios[0].en.nombre], ['Egipto', 'Egypt']);
+    }
+  });
+
   test('con menos de cuatro países con bandera no se puede jugar', async () => {
     base.tablas.paises = base.tablas.paises.slice(0, 3);
     const r = await empezar();
@@ -99,6 +113,20 @@ describe('respuestas y puntaje', () => {
     assert.equal(r.status, 200);
     assert.deepEqual([r.cuerpo.correcta, r.cuerpo.terminada, r.cuerpo.puntaje, r.cuerpo.respuesta], [true, false, 1, correcta]);
     assert.equal(r.cuerpo.siguiente.opciones.length, 4);
+  });
+
+  test('contestar antes de poder mirar la bandera responde 429 y no cuenta ni como acierto ni como error (informe de evaluación del 03/12/2026)', async () => {
+    await conTope('respuestaMinimaMs', 60 * 1000, async () => {
+      const { cuerpo: { id } } = await empezar();
+      const r = await responder(id, correctaDe(id));
+      assert.equal(r.status, 429);
+      assert.equal(r.cuerpo.error, 'Respondiste demasiado rápido. Mirá la bandera y volvé a probar.');
+      assert.equal(internas.partidas.get(id).puntaje, 0);
+      assert.equal(preguntaDe(id).errores, 0);
+      // Pasado el tiempo mínimo, la misma respuesta vale.
+      preguntaDe(id).desde -= 60 * 1000;
+      assert.equal((await responder(id, correctaDe(id))).cuerpo.correcta, true);
+    });
   });
 
   test('el primer error deja probar otra vez y no dice cuál era la correcta', async () => {

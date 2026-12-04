@@ -21,8 +21,12 @@ const PALABRAS = new Set([
   // Español: más insultos y groserías
   'sorete', 'pajero', 'pajera', 'conchudo', 'conchuda', 'culiado', 'culiao', 'conchetumare',
   'ctm', 'lpm', 'lcdtm', 'capullo', 'cojones', 'coño', 'gonorrea', 'chupapija',
+  // Español: insultos de uso común en Argentina
+  'boludo', 'boluda', 'boludazo', 'boludaza', 'boludito', 'boludita', 'forrazo', 'forrito', 'forrita',
+  'garca', 'soreta', 'choto', 'chota', 'culo', 'orto', 'cornudo', 'cornuda', 'tarado', 'tarada',
+  'culeado', 'culeada', 'culiada', 'cagona', 'trola', 'conchatumadre', 'conchadetumadre', 'conchesumadre',
   // Español: insultos discriminatorios
-  'maricon', 'marica', 'sudaca', 'trolo', 'mongolico', 'mongolica', 'subnormal',
+  'maricon', 'marica', 'sudaca', 'trolo', 'mongolico', 'mongolica', 'mogolico', 'mogolica', 'subnormal',
   // Inglés
   'fuck', 'fucker', 'fucking', 'fucked', 'motherfucker', 'shit', 'shitty', 'bullshit',
   'bitch', 'bitches', 'asshole', 'bastard', 'cunt', 'slut', 'whore', 'dickhead',
@@ -44,7 +48,11 @@ const HOMOGLIFOS = {
 };
 
 // Insultos tan largos y específicos que se censuran aunque vengan pegados a otras palabras ("tehijueputa").
-const FRAGMENTOS_GRAVES = ['hijueputa', 'hijoputa', 'hijodeputa', 'motherfucker', 'conchetumare', 'cocksucker', 'chupapija'];
+const FRAGMENTOS_GRAVES = ['hijueputa', 'hijoputa', 'hijodeputa', 'motherfucker', 'conchetumare', 'conchatumadre', 'conchadetumadre', 'cocksucker', 'chupapija'];
+
+// "Concha" sola no se censura: también es un lugar (la playa de La Concha, en San Sebastián). Se censura cuando
+// forma el insulto: "la concha de tu madre", "concha de su hermana", "la concha tuya", "la concha de la lora".
+const CONCHA_INSULTO = /\bconcha(?=\s+(?:(?:de|e)\s+(?:tu|tus|su|sus|mi)\b|tuya\b|de\s+la\s+(?:lora|madre|puta|vaca)\b))/giu;
 
 // Una "palabra" es una secuencia de letras (con sus marcas combinadas), números, @ o $
 const PALABRA = /[\p{L}\p{N}\p{M}@$]+/gu;
@@ -141,7 +149,7 @@ function censurarLetrasSueltas(texto) {
  * no se censura aunque contenga "puta".
  */
 function censurar(texto) {
-  const sinSueltas = censurarLetrasSueltas(texto);
+  const sinSueltas = censurarLetrasSueltas(texto).replace(CONCHA_INSULTO, '****');
   // Palabras partidas con un símbolo ("pu_ta", "pu.ta", "f*ck"): se juntan y se comparan.
   const unidas = sinSueltas.replace(PALABRAS_UNIDAS, tramo => (esOfensiva(tramo.replace(/[_*.\-]/g, '')) ? '****' : tramo));
   return unidas.replace(PALABRA, palabra => (esOfensiva(palabra) || contieneFragmentoGrave(palabra) ? '****' : palabra));
@@ -259,7 +267,7 @@ function limitarSaltos(texto) {
  * Función principal. Recibe el texto que escribió el usuario y devuelve:
  *   { ok: true, mensaje: "texto ya censurado" }   si se puede guardar
  *   { ok: false, code: "MOTIVO" }                 si hay que rechazarlo
- * "maximo" es el largo máximo permitido; el servidor pasa el suyo (1000) y por defecto es MAX.
+ * "maximo" es el largo máximo permitido; el servidor pasa el suyo (500, igual que MAX) y por defecto es MAX.
  * Cómo: limpia espacios, revisa largo, email, links, teléfono y spam en ese orden,
  * y recién al final censura las malas palabras (esas NO se rechazan).
  */

@@ -131,6 +131,19 @@ async function asegurarEsquema(pool) {
       PRIMARY KEY (pais_id, ciudad)
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
   `);
+  // Sesiones abiertas: cada inicio de sesión guarda el id de su token (jti). Un token sirve solo mientras su sesión
+  // siga acá: cerrar sesión la borra y cambiar la contraseña borra las demás de la cuenta. Se borran solas con la
+  // cuenta (ON DELETE CASCADE) y el servidor limpia las vencidas cada 15 minutos.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sesiones (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      usuario_id CHAR(36) NOT NULL,
+      vence DATETIME NOT NULL,
+      INDEX idx_sesiones_usuario (usuario_id),
+      INDEX idx_sesiones_vence (vence),
+      CONSTRAINT fk_sesiones_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+  `);
   // Mensajes del formulario de contacto, para leerlos desde el panel.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS mensajes_contacto (

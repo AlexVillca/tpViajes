@@ -54,7 +54,7 @@ class BaseEnMemoria {
 
   /** Deja todas las tablas vacías. Las fechas arrancan el 1/1/2026 y avanzan un segundo por fila. */
   vaciar() {
-    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [], limites: [], mensajes_contacto: [] };
+    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [], limites: [], mensajes_contacto: [], sesiones: [] };
     this.consultas = [];
     this.reloj = new Date(2026, 0, 1).getTime();
     this.fallas = [];
@@ -247,6 +247,23 @@ class BaseEnMemoria {
           return filas(lista.slice(desde, desde + limite));
         }],
 
+      // ----- sesiones -----
+      [/^INSERT INTO sesiones \(id, usuario_id, vence\) VALUES \(\?, \?, \?\)$/, ([id, usuarioId, vence]) => {
+        if (!porId('usuarios', usuarioId)) throw sinReferencia('fk_sesiones_usuario');
+        t.sesiones.push({ id, usuario_id: usuarioId, vence: new Date(vence) });
+        return hecho(1);
+      }],
+      [/^SELECT 1 FROM sesiones WHERE id = \? AND usuario_id = \? AND vence > \? LIMIT 1$/, ([id, usuarioId, ahora]) =>
+        filas(t.sesiones.filter(s => iguales(s.id, id) && iguales(s.usuario_id, usuarioId) && s.vence > new Date(ahora)).slice(0, 1).map(() => ({ 1: 1 })))],
+      [/^UPDATE sesiones SET vence = \? WHERE id = \?$/, ([vence, id]) => {
+        const sesion = porId('sesiones', id);
+        if (sesion) sesion.vence = new Date(vence);
+        return hecho(sesion ? 1 : 0);
+      }],
+      [/^DELETE FROM sesiones WHERE id = \?$/, ([id]) => borrar('sesiones', s => iguales(s.id, id))],
+      [/^DELETE FROM sesiones WHERE usuario_id = \? AND id <> \?$/, ([usuarioId, id]) =>
+        borrar('sesiones', s => iguales(s.usuario_id, usuarioId) && !iguales(s.id, id))],
+
       // ----- conteos del resumen -----
       [/^SELECT COUNT\(\*\) AS n FROM (usuarios|comentarios|valoraciones|paises)$/, (_, [, tabla]) => [[{ n: t[tabla].length }]]],
       [/^SELECT COUNT\(\*\) AS n FROM paises WHERE visible = 0$/, () => [[{ n: t.paises.filter(p => !p.visible).length }]]],
@@ -259,7 +276,10 @@ class BaseEnMemoria {
       [/^SELECT \* FROM paises WHERE id = \?(?: LIMIT 1)?$/, ([id]) => filas([porId('paises', id)].filter(Boolean))],
       [/^SELECT id FROM paises WHERE codigo = \? AND visible = 1 LIMIT 1$/, ([codigo]) =>
         filas(t.paises.filter(p => p.visible && iguales(p.codigo, codigo)).slice(0, 1).map(p => ({ id: p.id })))],
-      [/^SELECT id, nombre, codigo FROM paises$/, () => filas(t.paises.map(p => ({ id: p.id, nombre: p.nombre, codigo: p.codigo })))],
+      [/^SELECT id, nombre, codigo, ciudades FROM paises$/, () =>
+        filas(t.paises.map(p => ({ id: p.id, nombre: p.nombre, codigo: p.codigo, ciudades: p.ciudades })))],
+      [/^SELECT codigo, visible, ciudades FROM paises$/, () =>
+        filas(t.paises.map(p => ({ codigo: p.codigo, visible: p.visible, ciudades: p.ciudades })))],
       [/^SELECT id, nombre, bandera, en FROM paises WHERE visible = 1 AND bandera IS NOT NULL AND bandera <> ''$/, () =>
         filas(t.paises.filter(p => p.visible && p.bandera).map(p => ({ id: p.id, nombre: p.nombre, bandera: p.bandera, en: p.en })))],
       [/^UPDATE paises SET (.+) WHERE id = \?$/, (params, [, sets]) => actualizar('paises', sets, params)],

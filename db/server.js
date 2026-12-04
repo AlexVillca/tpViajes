@@ -1,5 +1,5 @@
 // ============================================================
-// TpViajes — Backend propio (Express + MySQL)
+// deRuta — Backend propio (Express + MySQL)
 // API REST propia contra MySQL. Mismas rutas y respuestas que consume el Angular.
 // Seguridad: sesión con JWT en cookie httpOnly, contraseñas con bcrypt, permisos por dueño.
 // Los secretos (DB, JWT) salen del entorno (.env); nada hardcodeado.
@@ -39,11 +39,14 @@ const SIETE_DIAS_MS = 7 * 24 * 60 * 60 * 1000;
 // El token viaja en una cookie httpOnly: el JavaScript de la página no puede leerlo.
 const COOKIE_NOMBRE = 'deruta_token';
 // En producción (frontend y backend en dominios distintos) la cookie necesita SameSite=None y Secure.
+// Además va "Partitioned" (CHIPS): los navegadores que bloquean las cookies de otros sitios, como el modo
+// incógnito de Chrome, igual la aceptan, guardada solo para la página que la pidió.
 const COOKIE_CROSS_SITE = process.env.COOKIE_CROSS_SITE === 'true';
 const OPCIONES_COOKIE = {
   httpOnly: true,
   sameSite: COOKIE_CROSS_SITE ? 'none' : 'lax',
   secure: COOKIE_CROSS_SITE,
+  partitioned: COOKIE_CROSS_SITE,
   path: '/'
 };
 // Orígenes del frontend que pueden usar la API con la sesión (separados por coma).
@@ -52,7 +55,13 @@ const ORIGENES_PERMITIDOS = (process.env.FRONTEND_URL || 'http://localhost:4200,
   .split(',')
   .map(origen => origen.trim().replace(/\/+$/, ''))
   .filter(Boolean);
-const origenPermitido = (origen) => ORIGENES_PERMITIDOS.includes(origen);
+// Si entre los permitidos hay una dirección local (localhost o 127.0.0.1), se acepta la app local en cualquier
+// puerto y con cualquiera de las dos formas: Angular ofrece otro puerto cuando el 4200 está ocupado, y "localhost"
+// y "127.0.0.1" son la misma computadora. Una página de internet no puede mandar un origen local: el navegador
+// solo lo pone en las páginas que se abren desde la propia computadora.
+const ORIGEN_LOCAL = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
+const ACEPTA_LOCALES = ORIGENES_PERMITIDOS.some(origen => ORIGEN_LOCAL.test(origen));
+const origenPermitido = (origen) => ORIGENES_PERMITIDOS.includes(origen) || (ACEPTA_LOCALES && ORIGEN_LOCAL.test(origen));
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
@@ -67,6 +76,22 @@ const pool = mysql.createPool({
 
 const app = express();
 app.disable('x-powered-by');
+// Encabezados de seguridad en todas las respuestas. La API solo devuelve JSON, así que se puede ser estricto:
+// - nosniff: el navegador no intenta adivinar otro tipo de contenido;
+// - DENY y frame-ancestors 'none': ninguna página puede mostrar la API adentro de un marco;
+// - default-src 'none': si una respuesta se abriera como página, no carga ni ejecuta nada;
+// - no-referrer: no se manda la dirección de origen a otros sitios;
+// - HSTS: el navegador usa siempre HTTPS con este dominio (por HTTP, como en la computadora local, lo ignora).
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=15552000'
+  });
+  next();
+});
 // La API corre detrás de un proxy en la misma máquina, que agrega la IP del visitante en X-Forwarded-For.
 // Ese dato solo se cree cuando el pedido llega desde la propia máquina (el proxy): alguien de afuera no
 // puede inventarse una IP mandando el encabezado, porque su pedido no llega desde ahí.
@@ -108,11 +133,15 @@ const CONTRASENAS_COMUNES = new Set([
 ]);
 const sinTildes = (texto) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-// bcrypt solo usa los primeros 72 bytes; el front pide entre 8 y 20 caracteres. Además se rechazan las contraseñas
+// bcrypt solo usa los primeros 72 bytes; el front valida lo mismo (de 8 caracteres a 72 bytes). Además se rechazan las contraseñas
 // triviales: el mismo carácter repetido (también ocho espacios), una de las más comunes o igual al usuario.
 function validarPassword(password, username = '') {
-  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
+  if (typeof password !== 'string' || password.length < 8) {
     return 'La contraseña debe tener al menos 8 caracteres.';
+  }
+  // bcrypt usa solo los primeros 72 bytes (una letra con tilde ocupa 2): lo que siguiera no contaría.
+  if (Buffer.byteLength(password) > 72) {
+    return 'La contraseña puede tener hasta 72 caracteres.';
   }
   const limpia = sinTildes(password).toLowerCase();
   const igualAlUsuario = typeof username === 'string' && username.trim() !== '' && username.trim().toLowerCase() === password.trim().toLowerCase();
@@ -192,6 +221,23 @@ async function ciudadDelCatalogo(paisId, ciudad) {
   return !!pais && !!Number(pais.visible) && (parseJson(pais.ciudades, []) || []).some(c => c.nombre === ciudad);
 }
 
+/**
+ * Las ciudades de las listas de favoritos que no están en el catálogo (un país visible con una ciudad de ese
+ * nombre). Las que la cuenta ya tenía guardadas no se revisan: si el catálogo cambió, la persona igual puede
+ * seguir editando sus listas. Antes se aceptaba cualquier nombre y aparecía en las estadísticas del panel.
+ */
+async function ciudadesFueraDelCatalogo(listas, guardadas = []) {
+  const claveCiudad = (ciudad) => `${ciudad.codigoPais}|${ciudad.nombre}`;
+  const yaEstaban = new Set((guardadas || []).flatMap(lista => (lista?.listaCiudades || []).map(claveCiudad)));
+  const nuevas = listas.flatMap(lista => lista.listaCiudades).filter(ciudad => !yaEstaban.has(claveCiudad(ciudad)));
+  if (nuevas.length === 0) return [];
+  const [paises] = await pool.query('SELECT codigo, visible, ciudades FROM paises');
+  const delCatalogo = new Set(paises.filter(p => Number(p.visible))
+    .flatMap(p => (parseJson(p.ciudades, []) || []).map(c => `${p.codigo}|${c.nombre}`)));
+  return nuevas.filter(ciudad => !delCatalogo.has(claveCiudad(ciudad)));
+}
+const ERROR_CIUDAD_FAVORITA = 'Las listas tienen ciudades que no están en el catálogo.';
+
 /** Tope de publicaciones (comentarios, ediciones y valoraciones) por cuenta y por hora. */
 const frenarPublicaciones = (req, res) => frenarSiPasa(res, `publicaciones:cuenta:${req.usuario.id}`,
   LIMITES.publicacionesPorCuenta, LIMITES.ventanaPublicacionesMs, 'Publicaste mucho en poco tiempo. Probá de nuevo más tarde.');
@@ -228,11 +274,44 @@ function leerToken(req) {
 
 const datosSesion = (u) => ({ id: u.id, username: u.username, email: u.email, rol: u.rol === 'admin' ? 'admin' : 'usuario' });
 
-function iniciarSesion(res, usuario) {
+// ---------- Sesiones ----------
+// Cada inicio de sesión queda anotado en la tabla "sesiones" con el id del token (jti). Un token sirve solo mientras
+// su sesión siga ahí: cerrar sesión la borra, y cambiar la contraseña borra las demás sesiones de la cuenta. Antes el
+// token seguía sirviendo los 7 días aunque la persona hubiera cerrado la sesión o cambiado la contraseña.
+
+/**
+ * Firma el token, lo manda en la cookie y devuelve los datos de la sesión para el navegador.
+ * Con "jtiActual" renueva la sesión que ya existe (por ejemplo, al editar el perfil) en vez de abrir otra.
+ */
+async function iniciarSesion(res, usuario, jtiActual = null) {
   const sesion = datosSesion(usuario);
-  const token = jwt.sign(sesion, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  const vence = new Date(Date.now() + SIETE_DIAS_MS);
+  const jti = jtiActual || nuevoId();
+  if (jtiActual) {
+    await pool.query('UPDATE sesiones SET vence = ? WHERE id = ?', [vence, jti]);
+  } else {
+    await pool.query('INSERT INTO sesiones (id, usuario_id, vence) VALUES (?, ?, ?)', [jti, usuario.id, vence]);
+  }
+  const token = jwt.sign(sesion, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN, jwtid: jti });
   res.cookie(COOKIE_NOMBRE, token, { ...OPCIONES_COOKIE, maxAge: SIETE_DIAS_MS });
   return sesion;
+}
+
+/** Los datos del token si es válido y su sesión sigue abierta; si no, null. */
+async function sesionDelToken(token) {
+  let datos;
+  try {
+    datos = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return null;
+  }
+  // Los tokens firmados antes de que existiera la tabla no tienen jti: no hay sesión que los respalde.
+  if (typeof datos.jti !== 'string') return null;
+  const [filas] = await pool.query(
+    'SELECT 1 FROM sesiones WHERE id = ? AND usuario_id = ? AND vence > ? LIMIT 1',
+    [datos.jti, datos.id, new Date()]
+  );
+  return filas.length > 0 ? datos : null;
 }
 
 // ---------- Mapeos fila -> forma que espera el Angular ----------
@@ -326,12 +405,14 @@ function requiereAuth(req, res, next) {
   if (!token) {
     return res.status(401).json({ error: 'Falta el token de autenticación.' });
   }
-  try {
-    req.usuario = jwt.verify(token, JWT_SECRET);
-    return next();
-  } catch (e) {
-    return res.status(401).json({ error: 'Token inválido o expirado.' });
-  }
+  // Además de la firma, la sesión tiene que seguir abierta (ver "Sesiones").
+  sesionDelToken(token)
+    .then(sesion => {
+      if (!sesion) return res.status(401).json({ error: 'Token inválido o expirado.' });
+      req.usuario = sesion;
+      return next();
+    })
+    .catch(next);
 }
 
 // ---------- Límites de intentos (login y formulario de contacto) ----------
@@ -346,17 +427,20 @@ function requiereAuth(req, res, next) {
 const MAX_FALLOS = 10;
 const MAX_FALLOS_CUENTA = 100;
 const VENTANA_MS = 15 * 60 * 1000;
-// Contacto: hasta cinco mensajes por hora desde la misma IP.
-const MAX_MENSAJES = 5;
+// Contacto: hasta veinte mensajes por hora desde la misma IP (holgado por la misma razón que los topes de abajo).
+const MAX_MENSAJES = 20;
 const VENTANA_MENSAJES_MS = 60 * 60 * 1000;
 
 // Topes contra el abuso, con los mismos contadores de la tabla limites. Están juntos en un objeto para que los tests
 // puedan subirlos: varios registran muchas cuentas o publican mucho desde la misma IP.
+// Los topes por IP son holgados a propósito: en una facultad o una oficina, decenas de personas salen a internet con
+// la misma IP. Con 5 cuentas por hora, la sexta persona del aula ya no podía registrarse.
 const LIMITES = {
-  registrosPorIp: 5, ventanaRegistrosMs: 60 * 60 * 1000,             // cuentas nuevas por IP y por hora
-  partidasPorIp: 30, ventanaPartidasMs: 10 * 60 * 1000,              // partidas del juego por IP cada 10 minutos
+  registrosPorIp: 40, ventanaRegistrosMs: 60 * 60 * 1000,            // cuentas nuevas por IP y por hora
+  partidasPorIp: 150, ventanaPartidasMs: 10 * 60 * 1000,             // partidas del juego por IP cada 10 minutos
   publicacionesPorCuenta: 60, ventanaPublicacionesMs: 60 * 60 * 1000, // comentarios y valoraciones por cuenta y por hora
-  climaPorIp: 30, ventanaClimaMs: 10 * 60 * 1000                     // cálculos nuevos del clima por IP cada 10 minutos
+  climaPorIp: 100, ventanaClimaMs: 10 * 60 * 1000,                   // cálculos nuevos del clima por IP cada 10 minutos
+  respuestaMinimaMs: 250                                             // tiempo mínimo entre ver una bandera y contestarla
 };
 const HASH_DE_RELLENO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), SALT_ROUNDS);
 
@@ -469,26 +553,31 @@ app.post('/login', h(async (req, res) => {
   }
   // Entró bien: esta IP vuelve a empezar de cero. El tope de la cuenta sigue contando hasta que vence.
   await pool.query('DELETE FROM limites WHERE clave = ?', [deEstaIp]);
-  return res.json({ user: iniciarSesion(res, encontrado) });
+  return res.json({ user: await iniciarSesion(res, encontrado) });
 }));
 
-app.post('/logout', (req, res) => {
+// Cierra la sesión: borra la cookie y también la sesión guardada, así una copia del token deja de servir.
+// Solo se cierra la sesión de este navegador; las de otros dispositivos de la misma cuenta siguen abiertas.
+app.post('/logout', h(async (req, res) => {
+  const token = leerToken(req);
+  if (token) {
+    let datos = null;
+    try { datos = jwt.verify(token, JWT_SECRET, { ignoreExpiration: true }); } catch { /* firma inválida: no hay sesión */ }
+    if (typeof datos?.jti === 'string') await pool.query('DELETE FROM sesiones WHERE id = ?', [datos.jti]);
+  }
   res.clearCookie(COOKIE_NOMBRE, OPCIONES_COOKIE);
   res.status(204).end();
-});
+}));
 
 // Devuelve el usuario de la cookie si sigue siendo válida (la usa el frontend al abrir la app).
 app.get('/sesion', h(async (req, res) => {
   const token = leerToken(req);
   if (!token) return res.status(401).json({ error: 'No hay sesión activa.' });
-  try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    const usuario = await usuarioPorId(payload.id);
-    if (!usuario) return res.status(401).json({ error: 'La cuenta ya no existe.' });
-    return res.json({ user: datosSesion(usuario) });
-  } catch (e) {
-    return res.status(401).json({ error: 'Token inválido o expirado.' });
-  }
+  const sesion = await sesionDelToken(token);
+  if (!sesion) return res.status(401).json({ error: 'Token inválido o expirado.' });
+  const usuario = await usuarioPorId(sesion.id);
+  if (!usuario) return res.status(401).json({ error: 'La cuenta ya no existe.' });
+  return res.json({ user: datosSesion(usuario) });
 }));
 
 // Editar perfil: cambia nombre de usuario y/o email y renueva la sesión con los datos nuevos.
@@ -517,7 +606,7 @@ app.patch('/perfil', requiereAuth, h(async (req, res) => {
   }
 
   if (Object.keys(cambios).length === 0) {
-    return res.json({ user: iniciarSesion(res, usuario) });
+    return res.json({ user: await iniciarSesion(res, usuario, req.usuario.jti) });
   }
 
   const nombreAnterior = usuario.username;
@@ -537,7 +626,7 @@ app.patch('/perfil', requiereAuth, h(async (req, res) => {
   }
 
   const actualizado = await usuarioPorId(usuario.id);
-  return res.json({ user: iniciarSesion(res, actualizado) });
+  return res.json({ user: await iniciarSesion(res, actualizado, req.usuario.jti) });
 }));
 
 // ============================================================
@@ -580,8 +669,10 @@ app.post('/usuarios', h(async (req, res) => {
   if (errorPassword) return res.status(400).json({ error: errorPassword });
   const listas = listasFavs === undefined ? [] : limpiarListasFavs(listasFavs);
   if (!listas) return res.status(400).json({ error: 'Las listas de favoritos no tienen el formato esperado.' });
-  // Contra el abuso: cinco cuentas por hora desde la misma conexión. Se cuenta después de validar los datos (un
-  // pedido mal armado no gasta cupo) y antes de cifrar la contraseña, que es lo que más trabajo le da al servidor.
+  if ((await ciudadesFueraDelCatalogo(listas)).length > 0) return res.status(400).json({ error: ERROR_CIUDAD_FAVORITA });
+  // Contra el abuso: un tope de cuentas por hora desde la misma conexión (ver LIMITES). Se cuenta después de validar
+  // los datos (un pedido mal armado no gasta cupo) y antes de cifrar la contraseña, que es lo que más trabajo le da
+  // al servidor.
   if (await frenarSiPasa(res, `registro:ip:${claveDeIp(req.ip)}`, LIMITES.registrosPorIp, LIMITES.ventanaRegistrosMs,
     'Se crearon muchas cuentas desde esta conexión. Probá de nuevo más tarde.')) return;
   if (await datoEnUso('username', username)) return res.status(409).json({ error: 'El nombre de usuario ya está en uso.', campo: 'username' });
@@ -621,6 +712,9 @@ app.patch('/usuarios/:id', requiereAuth, h(async (req, res) => {
   if (body.listasFavs !== undefined) {
     const listas = limpiarListasFavs(body.listasFavs ?? []);
     if (!listas) return res.status(400).json({ error: 'Las listas de favoritos no tienen el formato esperado.' });
+    if ((await ciudadesFueraDelCatalogo(listas, parseJson(usuario.listas_favs, []))).length > 0) {
+      return res.status(400).json({ error: ERROR_CIUDAD_FAVORITA });
+    }
     cambios.listas_favs = JSON.stringify(listas);
   }
   // El mejor puntaje lo guarda el propio servidor al terminar cada racha del minijuego (ver /juego):
@@ -645,6 +739,11 @@ app.patch('/usuarios/:id', requiereAuth, h(async (req, res) => {
     const sets = Object.keys(cambios).map(c => `${c} = ?`).join(', ');
     await pool.query(`UPDATE usuarios SET ${sets} WHERE id = ?`, [...Object.values(cambios), req.params.id]);
   }
+  // Con la contraseña nueva se cierran las demás sesiones de la cuenta (si alguien más tenía la clave vieja, queda
+  // afuera). La de este navegador sigue abierta.
+  if (cambios.password) {
+    await pool.query('DELETE FROM sesiones WHERE usuario_id = ? AND id <> ?', [req.params.id, req.usuario.jti]);
+  }
 
   const actualizado = await usuarioPorId(req.params.id);
   return res.json(usuarioPublico(actualizado));
@@ -664,11 +763,10 @@ const MAX_PARTIDAS = 10000;
 const VIDA_PARTIDA_MS = 2 * 60 * 60 * 1000;
 const INTENTOS_POR_PREGUNTA = 2;
 
-/** El usuario de la sesión si hay una válida, o null. A diferencia de requiereAuth, no exige sesión. */
-function sesionOpcional(req) {
+/** El usuario de la sesión si hay una abierta, o null. A diferencia de requiereAuth, no exige sesión. */
+async function sesionOpcional(req) {
   const token = leerToken(req);
-  if (!token) return null;
-  try { return jwt.verify(token, JWT_SECRET); } catch { return null; }
+  return token ? sesionDelToken(token) : null;
 }
 
 /** Borra las partidas abandonadas y, si igual hay demasiadas, las que hace más tiempo que no se usan. */
@@ -716,27 +814,77 @@ async function banderaEmbebida(url) {
   }
 }
 
-/** Cuatro países distintos al azar, con la mezcla de Fisher-Yates (todas las combinaciones igual de probables). */
+/**
+ * Cuatro países al azar con banderas distintas, con la mezcla de Fisher-Yates (todas las combinaciones igual de
+ * probables). Las banderas distintas importan porque hay países cargados en dos partes con la misma bandera
+ * (Egipto y Turquía, una parte por continente): si salían las dos, una respuesta correcta contaba como error.
+ */
 function elegirOpciones(paises) {
   const mezclados = [...paises];
   for (let i = mezclados.length - 1; i > 0; i--) {
     const j = crypto.randomInt(i + 1);
     [mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]];
   }
-  return mezclados.slice(0, 4);
+  const elegidos = [];
+  const banderas = new Set();
+  for (const pais of mezclados) {
+    const bandera = pais.bandera || pais.id;
+    if (banderas.has(bandera)) continue;
+    banderas.add(bandera);
+    elegidos.push(pais);
+    if (elegidos.length === 4) break;
+  }
+  return elegidos;
+}
+
+/** El nombre del país sin la aclaración entre paréntesis: en el juego "Egipto (parte asiática)" se ve "Egipto". */
+const nombreParaJuego = (nombre) => String(nombre ?? '').replace(/\s*\([^)]*\)\s*$/, '');
+
+// ---------- Bandera con una variación al azar ----------
+// Cada pregunta manda la bandera con un dato invisible al azar adentro (un bloque de texto del PNG), así la imagen
+// nunca es igual byte a byte. Sin esto, un programa podía anotar "estos bytes = este país" la primera vez que veía
+// cada bandera y después contestar todo bien para inflar el ranking. La imagen se ve exactamente igual.
+const TABLA_CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+/** El código de control (CRC-32) que lleva cada bloque de un PNG. */
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) c = TABLA_CRC[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function variarBandera(bandera) {
+  const PREFIJO = 'data:image/png;base64,';
+  if (typeof bandera !== 'string' || !bandera.startsWith(PREFIJO)) return bandera;
+  const png = Buffer.from(bandera.slice(PREFIJO.length), 'base64');
+  const fin = png.length - 12; // el archivo siempre termina con el bloque IEND, de 12 bytes
+  if (fin < 8 || png.toString('latin1', fin + 4, fin + 8) !== 'IEND') return bandera;
+  const tipoYDatos = Buffer.from(`tEXtv\0${crypto.randomBytes(8).toString('hex')}`, 'latin1');
+  const bloque = Buffer.alloc(tipoYDatos.length + 8);
+  bloque.writeUInt32BE(tipoYDatos.length - 4, 0);
+  tipoYDatos.copy(bloque, 4);
+  bloque.writeUInt32BE(crc32(tipoYDatos), tipoYDatos.length + 4);
+  return PREFIJO + Buffer.concat([png.subarray(0, fin), bloque, png.subarray(fin)]).toString('base64');
 }
 
 /** Arma una pregunta con los países visibles que tienen bandera, o null si no alcanzan. */
 async function nuevaPregunta() {
   const [paises] = await pool.query("SELECT id, nombre, bandera, en FROM paises WHERE visible = 1 AND bandera IS NOT NULL AND bandera <> ''");
-  if (paises.length < 4) return null;
   const opciones = elegirOpciones(paises);
+  if (opciones.length < 4) return null;
   const correcta = opciones[crypto.randomInt(opciones.length)];
   return {
     correcta: correcta.id,
-    bandera: await banderaEmbebida(correcta.bandera),
-    opciones: opciones.map(p => ({ id: p.id, nombre: p.nombre, en: parseJson(p.en)?.nombre ? { nombre: parseJson(p.en).nombre } : null })),
-    errores: 0
+    bandera: variarBandera(await banderaEmbebida(correcta.bandera)),
+    opciones: opciones.map(p => ({
+      id: p.id,
+      nombre: nombreParaJuego(p.nombre),
+      en: parseJson(p.en)?.nombre ? { nombre: nombreParaJuego(parseJson(p.en).nombre) } : null
+    })),
+    errores: 0,
+    desde: Date.now()
   };
 }
 
@@ -755,15 +903,16 @@ const preguntaPublica = (pregunta) => pregunta && { bandera: pregunta.bandera, o
 
 // Empieza una partida. Se puede jugar sin sesión; con sesión, los récords quedan en la cuenta.
 app.post('/juego/partidas', h(async (req, res) => {
-  // Contra el abuso: 30 partidas cada 10 minutos desde la misma conexión. Antes se podían crear miles en segundos y
-  // desalojaban las partidas de los jugadores de verdad.
+  // Contra el abuso: un tope de partidas cada 10 minutos desde la misma conexión (ver LIMITES). Antes se podían crear
+  // miles en segundos y desalojaban las partidas de los jugadores de verdad.
   if (await frenarSiPasa(res, `partidas:ip:${claveDeIp(req.ip)}`, LIMITES.partidasPorIp, LIMITES.ventanaPartidasMs,
     'Empezaste muchas partidas seguidas. Esperá unos minutos.')) return;
   limpiarPartidas();
   const pregunta = await nuevaPregunta();
   if (!pregunta) return res.status(503).json({ error: 'No hay suficientes países con bandera para jugar.' });
   const id = nuevoId();
-  partidas.set(id, { usuarioId: sesionOpcional(req)?.id ?? null, puntaje: 0, pregunta, usada: Date.now() });
+  const sesion = await sesionOpcional(req);
+  partidas.set(id, { usuarioId: sesion?.id ?? null, puntaje: 0, pregunta, usada: Date.now() });
   return res.status(201).json({ id, puntaje: 0, pregunta: preguntaPublica(pregunta) });
 }));
 
@@ -775,6 +924,10 @@ app.post('/juego/partidas/:id/respuestas', h(async (req, res) => {
   // Entre que se resuelve una pregunta y llega la siguiente no hay nada para responder: así, mandar la
   // misma respuesta correcta varias veces a la vez no suma más de un punto.
   if (!pregunta) return res.status(409).json({ error: 'Esperá la próxima pregunta.' });
+  // Nadie ve una bandera y la contesta en menos de un cuarto de segundo: eso solo lo hace un programa.
+  if (Date.now() - pregunta.desde < LIMITES.respuestaMinimaMs) {
+    return res.status(429).json({ error: 'Respondiste demasiado rápido. Mirá la bandera y volvé a probar.' });
+  }
   const { paisId } = req.body || {};
   if (typeof paisId !== 'string' || !pregunta.opciones.some(o => o.id === paisId)) {
     return res.status(400).json({ error: 'Esa opción no es de esta pregunta.' });
@@ -853,14 +1006,15 @@ app.get('/comentarios', h(async (req, res) => {
   if (!filtroValido(ciudad) || !filtroValido(paisId)) {
     return res.status(400).json({ error: 'La ciudad y el país tienen que ser un texto.' });
   }
-  let sql = 'SELECT * FROM comentarios';
-  const cond = [];
-  const params = [];
-  if (paisId) { cond.push('pais_id = ?'); params.push(paisId); }
-  if (ciudad) { cond.push('ciudad = ?'); params.push(ciudad); }
-  if (cond.length) sql += ' WHERE ' + cond.join(' AND ');
-  sql += ' ORDER BY created_at ASC';
-  const [filas] = await pool.query(sql, params);
+  // Se piden siempre los de una ciudad (es lo único que usa la app). Antes, sin filtros, venían todos los
+  // comentarios de todas las ciudades de una vez y sin tope; para verlos todos está el panel de administración.
+  if (!ciudad || !paisId) {
+    return res.status(400).json({ error: 'Faltan la ciudad y el país.' });
+  }
+  const [filas] = await pool.query(
+    'SELECT * FROM comentarios WHERE pais_id = ? AND ciudad = ? ORDER BY created_at ASC',
+    [paisId, ciudad]
+  );
   return res.json(filas.map(comentarioPublico));
 }));
 
@@ -1421,9 +1575,11 @@ app.delete('/admin/mensajes/:id', requiereAdmin, h(async (req, res) => {
 
 // Datos de los gráficos del panel.
 app.get('/admin/estadisticas', requiereAdmin, h(async (req, res) => {
-  const [paises] = await pool.query('SELECT id, nombre, codigo FROM paises');
+  const [paises] = await pool.query('SELECT id, nombre, codigo, ciudades FROM paises');
   const paisPorCodigo = new Map(paises.map(p => [p.codigo, p]));
   const paisPorId = new Map(paises.map(p => [p.id, p]));
+  // Solo cuentan las ciudades del catálogo: una lista vieja con un nombre que no existe no aparece en el gráfico.
+  const delCatalogo = (codigo, nombre) => (parseJson(paisPorCodigo.get(codigo)?.ciudades, []) || []).some(c => c.nombre === nombre);
 
   // Ciudades más guardadas: en cuántas cuentas aparece en al menos una lista (una vez por cuenta).
   const [cuentas] = await pool.query('SELECT listas_favs FROM usuarios');
@@ -1432,7 +1588,9 @@ app.get('/admin/estadisticas', requiereAdmin, h(async (req, res) => {
     const ciudadesDeLaCuenta = new Set();
     for (const lista of parseJson(cuenta.listas_favs, []) || []) {
       for (const ciudad of lista?.listaCiudades || []) {
-        if (typeof ciudad?.nombre === 'string') ciudadesDeLaCuenta.add(JSON.stringify([ciudad.codigoPais, ciudad.nombre]));
+        if (typeof ciudad?.nombre === 'string' && delCatalogo(ciudad.codigoPais, ciudad.nombre)) {
+          ciudadesDeLaCuenta.add(JSON.stringify([ciudad.codigoPais, ciudad.nombre]));
+        }
       }
     }
     for (const clave of ciudadesDeLaCuenta) guardadas.set(clave, (guardadas.get(clave) || 0) + 1);
@@ -1808,6 +1966,9 @@ app.get('/info-pais/:codigo', h(async (req, res) => {
 // ---------- Salud y errores ----------
 app.get('/health', (req, res) => res.json({ ok: true }));
 
+// Una dirección que no existe responde en JSON, como el resto de la API (antes salía la página HTML de Express).
+app.use((req, res) => res.status(404).json({ error: 'No existe esa dirección en la API.' }));
+
 app.use((err, req, res, next) => {
   // JSON mal formado o demasiado grande: es un error del pedido, no del servidor.
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'El cuerpo del pedido no es un JSON válido.' });
@@ -1824,14 +1985,16 @@ if (require.main === module) {
   // Antes de aceptar pedidos se asegura que la base tenga lo que necesita el panel de administración.
   asegurarEsquema(pool)
     .then(() => {
-      // Borra los contadores de intentos vencidos para que la tabla no crezca sin fin.
+      // Borra los contadores de intentos y las sesiones vencidas para que las tablas no crezcan sin fin.
       setInterval(() => {
         pool.query('DELETE FROM limites WHERE vence < ?', [new Date()])
           .catch(error => console.error('No se pudieron borrar los contadores vencidos:', error.message));
+        pool.query('DELETE FROM sesiones WHERE vence < ?', [new Date()])
+          .catch(error => console.error('No se pudieron borrar las sesiones vencidas:', error.message));
       }, VENTANA_MS).unref();
       app.listen(PORT, HOST, () => {
-        console.log(`Backend de TpViajes corriendo en http://${HOST}:${PORT}`);
-        console.log(`Orígenes permitidos: ${ORIGENES_PERMITIDOS.join(', ')}`);
+        console.log(`Backend de deRuta corriendo en http://${HOST}:${PORT}`);
+        console.log(`Orígenes permitidos: ${ORIGENES_PERMITIDOS.join(', ')}${ACEPTA_LOCALES ? ' (y la app local en cualquier puerto)' : ''}`);
       });
     })
     .catch(error => {
@@ -1849,7 +2012,7 @@ module.exports = {
     filtroValido, limpiarListasFavs, leerCookies, leerToken, campoDuplicado, puntajeValido, textoOpcional,
     urlSegura, objetoSimple, visaValida, enValido, validarCiudades, ultimosMeses, datosSesion, usuarioPublico,
     comentarioPublico, valoracionPublica, paisPublico, segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe,
-    escaparLike, elegirOpciones, preguntaPublica, limpiarPartidas, partidas, MAX_FALLOS, MAX_FALLOS_CUENTA,
+    escaparLike, elegirOpciones, nombreParaJuego, variarBandera, crc32, preguntaPublica, limpiarPartidas, partidas, MAX_FALLOS, MAX_FALLOS_CUENTA,
     VENTANA_MS, MAX_MENSAJES, VENTANA_MENSAJES_MS, MAX_PARTIDAS, VIDA_PARTIDA_MS, MAX_COMENTARIO,
     MAX_MENSAJE_CONTACTO, COOKIE_NOMBRE, LIMITES, descargas, banderasEmbebidas, infoPaises, fallasClima
   }

@@ -391,6 +391,7 @@ describe('estadísticas para los gráficos (GET /admin/estadisticas)', () => {
   const lista = (id, ...ciudades) => ({ idLista: id, nombreLista: id, listaCiudades: ciudades.map(([codigoPais, nombre]) => ({ codigoPais, nombre })) });
 
   test('las ciudades más guardadas cuentan cuentas, no listas: una ciudad en dos listas de la misma cuenta suma uno', async () => {
+    base.tablas.paises.find(p => p.id === 'it').ciudades = JSON.stringify([roma, { ...roma, nombre: 'Florencia' }]);
     base.tablas.usuarios.find(u => u.id === ana.id).listas_favs = JSON.stringify([lista('a', ['IT', 'Roma']), lista('b', ['IT', 'Roma'], ['IT', 'Florencia'])]);
     base.tablas.usuarios.find(u => u.id === beto.id).listas_favs = JSON.stringify([lista('c', ['IT', 'Roma'])]);
     const r = await pedir('GET', '/admin/estadisticas', { token: tokenAdmin() });
@@ -399,6 +400,12 @@ describe('estadísticas para los gráficos (GET /admin/estadisticas)', () => {
       { ciudad: 'Roma', paisId: 'it', pais: 'Italia', cuentas: 2 },
       { ciudad: 'Florencia', paisId: 'it', pais: 'Italia', cuentas: 1 }
     ]);
+  });
+
+  test('una ciudad que no está en el catálogo no aparece entre las más guardadas (informe de evaluación del 03/12/2026)', async () => {
+    base.tablas.usuarios.find(u => u.id === ana.id).listas_favs = JSON.stringify([lista('a', ['IT', 'Roma'], ['IT', 'Ciudad Inventada'], ['XX', 'Roma'])]);
+    const r = await pedir('GET', '/admin/estadisticas', { token: tokenAdmin() });
+    assert.deepEqual(r.cuerpo.ciudadesMasGuardadas, [{ ciudad: 'Roma', paisId: 'it', pais: 'Italia', cuentas: 1 }]);
   });
 
   test('las mejor valoradas muestran el promedio con un decimal y cuántos votos tiene cada una', async () => {

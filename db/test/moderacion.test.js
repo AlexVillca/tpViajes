@@ -60,6 +60,35 @@ describe('moderación: más palabras y trucos para esquivar el filtro', () => {
   });
 });
 
+describe('moderación: insultos argentinos (informe de evaluación del 03/12/2026)', () => {
+  test('censura los insultos de uso común en Argentina que se publicaban tal cual', () => {
+    assert.equal(moderar('sos un boludo'), 'sos un ****');
+    assert.equal(moderar('qué boludazo, sos un garca'), 'qué ****, sos un ****');
+    assert.equal(moderar('tarado, forrazo y soreta'), '****, **** y ****');
+    assert.equal(moderar('andate a la mierda culeado'), 'andate a la **** ****');
+    assert.equal(moderar('me rompe el orto este cornudo'), 'me rompe el **** este ****');
+    assert.equal(moderar('sos un mogólico'), 'sos un ****');
+    assert.equal(moderar('conchatumadre'), '****');
+  });
+
+  test('"concha" se censura solo como insulto, no cuando es una concha de verdad', () => {
+    assert.equal(moderar('la concha de tu madre'), 'la **** de tu madre');
+    assert.equal(moderar('la concha de la lora'), 'la **** de la lora');
+    assert.equal(moderar('Concha tuya'), '**** tuya');
+    for (const texto of ['Junté conchas y caracoles en la playa', 'La Concha Acústica de Mar del Plata está buenísima',
+      'Una concha de mar enorme en el museo', 'Probamos el vino Concha y Toro']) {
+      assert.equal(moderar(texto), texto);
+    }
+  });
+
+  test('no toca palabras normales que contienen alguno de esos insultos', () => {
+    for (const texto of ['Fui al cine a ver una película', 'La ortografía del cartel estaba mal', 'Comimos en lo de García',
+      'Había mucha gente en la plaza', 'El chofer fue muy amable', 'La catedral ortodoxa es hermosa', 'Fui a Tarragona en tren']) {
+      assert.equal(moderar(texto), texto);
+    }
+  });
+});
+
 describe('moderación: lo que se rechaza', () => {
   test('teléfonos, con o sin separadores', () => {
     for (const telefono of ['1155556666', '11 5555 6666', '(011) 4555-1234', '+54 9 11 5555-6666', 'llamame al 4555 1234', '0800-333-1234']) {

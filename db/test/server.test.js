@@ -141,7 +141,14 @@ test('login: con una cuenta que no existe se cuenta por el texto escrito', async
 
 // ---------- Comentarios por país ----------
 
-const token = jwt.sign({ id: 'cuenta-1', username: 'viajera', email: 'viajera@mail.com', rol: 'usuario' }, process.env.JWT_SECRET);
+// El token lleva el id de su sesión (jti), como los que firma el servidor al iniciar sesión.
+const token = jwt.sign({ id: 'cuenta-1', username: 'viajera', email: 'viajera@mail.com', rol: 'usuario' }, process.env.JWT_SECRET, { jwtid: 'sesion-1' });
+
+/** El servidor revisa en la tabla de sesiones que la del token siga abierta: acá siempre lo está. */
+const conSesionAbierta = (responder) => (sql, params) =>
+  sql.startsWith('SELECT 1 FROM sesiones') ? [[{ 1: 1 }]] : responder(sql, params);
+/** Las consultas del test, sin contar la revisión de la sesión. */
+const consultasSinSesion = () => consultas.filter(c => !c.sql.startsWith('SELECT 1 FROM sesiones'));
 
 test('comentarios: se piden por país y ciudad, porque dos países pueden tener una ciudad con el mismo nombre', async () => {
   baseFalsa((sql) => {
@@ -160,17 +167,17 @@ test('comentarios: se piden por país y ciudad, porque dos países pueden tener 
 });
 
 test('comentarios: no se puede publicar un comentario sin el país', async () => {
-  baseFalsa((sql) => { throw new Error(`Consulta no prevista: ${sql}`); });
+  baseFalsa(conSesionAbierta((sql) => { throw new Error(`Consulta no prevista: ${sql}`); }));
 
   const respuesta = await pedir('POST', '/comentarios', { mensaje: 'Hermosa', ciudad: 'Córdoba' }, token);
 
   assert.equal(respuesta.status, 400);
-  assert.equal(consultas.length, 0);
+  assert.equal(consultasSinSesion().length, 0);
 });
 
 test('comentarios: el comentario nuevo se guarda con su país', async () => {
   let guardado;
-  baseFalsa((sql, params) => {
+  baseFalsa(conSesionAbierta((sql, params) => {
     if (sql.startsWith('INSERT INTO comentarios')) {
       const [id, paisId, ciudad, usuarioId, usuario, mensaje] = params;
       guardado = { id, pais_id: paisId, ciudad, usuario_id: usuarioId, usuario, mensaje };
@@ -184,7 +191,7 @@ test('comentarios: el comentario nuevo se guarda con su país', async () => {
     if (sql.startsWith('SELECT cantidad, tope, vence FROM limites')) return [[{ cantidad: 1, tope: 60, vence: new Date(Date.now() + 60000) }]];
     if (sql.startsWith('SELECT * FROM comentarios WHERE id = ?')) return [[guardado]];
     throw new Error(`Consulta no prevista: ${sql}`);
-  });
+  }));
 
   const respuesta = await pedir('POST', '/comentarios', { mensaje: 'Hermosa', ciudad: 'Córdoba', paisId: 'es' }, token);
 

@@ -4,6 +4,7 @@
 // ============================================================
 const { once } = require('node:events');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
 // La configuración se fija acá, antes de cargar el servidor, para que los tests den lo mismo en
 // cualquier máquina: no dependen de un .env ni de variables del sistema (dotenv no pisa las que ya están).
@@ -16,7 +17,8 @@ const { BaseEnMemoria } = require('./base-en-memoria');
 
 // Los topes contra el abuso se suben: varios tests registran muchas cuentas, empiezan muchas partidas o publican
 // mucho desde la misma IP. Los tests de cada tope lo bajan a mano (con conTope) y después lo devuelven.
-const TOPES_DE_LOS_TESTS = { registrosPorIp: 1000, partidasPorIp: 1000, publicacionesPorCuenta: 1000, climaPorIp: 1000 };
+// El tiempo mínimo para contestar una bandera va en cero: los tests contestan apenas llega la pregunta.
+const TOPES_DE_LOS_TESTS = { registrosPorIp: 1000, partidasPorIp: 1000, publicacionesPorCuenta: 1000, climaPorIp: 1000, respuestaMinimaMs: 0 };
 Object.assign(internas.LIMITES, TOPES_DE_LOS_TESTS);
 
 /** Corre la prueba con un tope más bajo y después vuelve al de los tests. */
@@ -47,12 +49,14 @@ async function apagar() {
 }
 
 /** Base en memoria nueva, conectada al pool del servidor. */
+let baseActual = null;
 function baseNueva() {
   internas.partidas.clear();
   internas.banderasEmbebidas.clear();
   internas.infoPaises.clear();
   internas.fallasClima.clear();
-  return new BaseEnMemoria().conectar(pool);
+  baseActual = new BaseEnMemoria().conectar(pool);
+  return baseActual;
 }
 
 /**
@@ -74,10 +78,15 @@ async function pedir(metodo, ruta, { cuerpo, crudo, token, cookie, origen, encab
   return { status: respuesta.status, cuerpo: json, headers: respuesta.headers };
 }
 
-/** Token de sesión como el que firma el servidor al iniciar sesión. */
+/**
+ * Token de sesión como el que firma el servidor al iniciar sesión: con su id (jti) y la sesión anotada en la base
+ * de la prueba, porque el servidor solo acepta tokens cuya sesión sigue abierta.
+ */
 function tokenDe(usuario, opciones = {}) {
   const datos = { id: usuario.id, username: usuario.username, email: usuario.email, rol: usuario.rol ?? 'usuario' };
-  return jwt.sign(datos, process.env.JWT_SECRET, { expiresIn: '1h', ...opciones });
+  const jti = crypto.randomUUID();
+  baseActual?.tablas.sesiones.push({ id: jti, usuario_id: usuario.id, vence: new Date(Date.now() + 60 * 60 * 1000) });
+  return jwt.sign(datos, process.env.JWT_SECRET, { expiresIn: '1h', jwtid: jti, ...opciones });
 }
 
 /** La cookie de sesión que devolvió un login, lista para mandarla en el próximo pedido. */

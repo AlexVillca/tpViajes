@@ -6,6 +6,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const { levantar, apagar, baseNueva, pedir, tokenDe, cookieDe, conTope, pool, internas } = require('./ayudantes');
 
 let base;
@@ -61,8 +62,13 @@ describe('salud y errores generales', () => {
     assert.equal(registro.mock.callCount(), 1, 'el error queda escrito en la consola del servidor');
   });
 
-  test('una ruta que no existe responde 404', async () => {
-    assert.equal((await pedir('GET', '/no-existe')).status, 404);
+  test('una ruta que no existe responde 404 en JSON, como el resto de la API (antes era una página HTML de Express)', async () => {
+    for (const [metodo, ruta] of [['GET', '/no-existe'], ['POST', '/usuarios/x/y'], ['DELETE', '/paises']]) {
+      const r = await pedir(metodo, ruta);
+      assert.equal(r.status, 404, ruta);
+      assert.match(r.headers.get('content-type'), /^application\/json/, ruta);
+      assert.deepEqual(r.cuerpo, { error: 'No existe esa dirección en la API.' }, ruta);
+    }
   });
 
   test('una dirección mal codificada responde 400 (arreglo de la Fase 2: antes daba 500; lo encontró el test con datos al azar)', async () => {
@@ -90,6 +96,14 @@ describe('registro (POST /usuarios)', () => {
     const r = await pedir('POST', '/usuarios', { cuerpo: { username: 'carla', email: 'carla@mail.com', password: 'clave-de-carla', listasFavs } });
     assert.equal(r.status, 201);
     assert.deepEqual(r.cuerpo.listasFavs, [{ idLista: '1', nombreLista: 'Verano', listaCiudades: [{ codigoPais: 'AR', nombre: 'Córdoba' }] }]);
+  });
+
+  test('al registrarse, las listas tampoco pueden traer ciudades que no estén en el catálogo (informe de evaluación del 03/12/2026)', async () => {
+    const listasFavs = [{ idLista: 1, nombreLista: 'Verano', listaCiudades: [{ codigoPais: 'AR', nombre: 'Ciudad Inventada' }] }];
+    const r = await pedir('POST', '/usuarios', { cuerpo: { username: 'carla', email: 'carla@mail.com', password: 'clave-de-carla', listasFavs } });
+    assert.equal(r.status, 400);
+    assert.equal(r.cuerpo.error, 'Las listas tienen ciudades que no están en el catálogo.');
+    assert.equal(base.tablas.usuarios.some(u => u.username === 'carla'), false, 'la cuenta no se crea');
   });
 
   test('valida cada dato y explica cuál está mal', async () => {
@@ -181,6 +195,41 @@ describe('sesión (GET /sesion y POST /logout)', () => {
     const r = await pedir('POST', '/logout');
     assert.equal(r.status, 204);
     assert.match(r.headers.get('set-cookie'), /^deruta_token=;.*Expires=Thu, 01 Jan 1970/);
+  });
+
+  test('cerrar sesión invalida el token: aunque alguien lo haya copiado, ya no sirve (informe de evaluación del 03/12/2026)', async () => {
+    const login = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(login) })).status, 200);
+    assert.equal((await pedir('POST', '/logout', { cookie: cookieDe(login) })).status, 204);
+    const despues = await pedir('GET', '/sesion', { cookie: cookieDe(login) });
+    assert.equal(despues.status, 401);
+    assert.equal((await pedir('GET', `/usuarios/${ana.id}`, { cookie: cookieDe(login) })).status, 401);
+  });
+
+  test('cerrar sesión en un navegador no cierra la del otro', async () => {
+    const enLaCompu = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const enElCelular = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    await pedir('POST', '/logout', { cookie: cookieDe(enLaCompu) });
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(enLaCompu) })).status, 401);
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(enElCelular) })).status, 200);
+  });
+
+  test('un token bien firmado pero sin sesión abierta (sin id, o de una sesión borrada o vencida) no sirve', async () => {
+    const sinId = jwt.sign({ id: ana.id, username: 'anabel', email: 'ana@mail.com', rol: 'usuario' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    assert.equal((await pedir('GET', '/sesion', { token: sinId })).status, 401);
+    const deSesionBorrada = jwt.sign({ id: ana.id, username: 'anabel', rol: 'usuario' }, process.env.JWT_SECRET, { expiresIn: '1h', jwtid: 'no-existe' });
+    assert.equal((await pedir('GET', `/usuarios/${ana.id}`, { token: deSesionBorrada })).status, 401);
+    const token = tokenDe(ana);
+    base.tablas.sesiones.at(-1).vence = new Date(Date.now() - 1000);
+    assert.equal((await pedir('GET', '/sesion', { token })).status, 401);
+  });
+
+  test('editar el perfil mantiene la misma sesión: no abre una nueva por cada cambio', async () => {
+    const login = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const r = await pedir('PATCH', '/perfil', { cookie: cookieDe(login), cuerpo: { username: 'anabela' } });
+    assert.equal(r.status, 200);
+    assert.equal(base.tablas.sesiones.length, 1);
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(r) })).cuerpo.user.username, 'anabela');
   });
 });
 
@@ -282,6 +331,43 @@ describe('cuenta propia (GET y PATCH /usuarios/:id)', () => {
     assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } })).status, 401);
   });
 
+  test('cambiar la contraseña cierra las otras sesiones de la cuenta y deja abierta la de quien la cambió (informe de evaluación del 03/12/2026)', async () => {
+    const propia = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const otra = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const deBeto = await pedir('POST', '/login', { cuerpo: { usuario: 'beto', password: 'clave-de-beto' } });
+    const r = await pedir('PATCH', `/usuarios/${ana.id}`, { cookie: cookieDe(propia), cuerpo: { password: 'clave-nueva-1', currentPassword: 'clave-de-ana' } });
+    assert.equal(r.status, 200);
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(propia) })).status, 200, 'quien la cambió sigue adentro');
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(otra) })).status, 401, 'la otra sesión con la clave vieja se cierra');
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(deBeto) })).status, 200, 'las sesiones de otras cuentas no se tocan');
+  });
+
+  test('editar las listas sin cambiar la contraseña no cierra ninguna sesión', async () => {
+    const propia = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    const otra = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+    assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { cookie: cookieDe(propia), cuerpo: { listasFavs: [] } })).status, 200);
+    assert.equal((await pedir('GET', '/sesion', { cookie: cookieDe(otra) })).status, 200);
+  });
+
+  test('las listas solo aceptan ciudades del catálogo: ni inventadas ni de países ocultos (informe de evaluación del 03/12/2026)', async () => {
+    const conCiudad = (codigoPais, nombre) => [{ idLista: 'l1', nombreLista: 'Pendientes', listaCiudades: [{ codigoPais, nombre }] }];
+    for (const [codigoPais, nombre] of [['AR', 'Ciudad Inventada'], ['ZZ', 'Atlántida'], ['XX', 'Córdoba'], ['ES', 'Rosario']]) {
+      const r = await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { listasFavs: conCiudad(codigoPais, nombre) } });
+      assert.equal(r.status, 400, `${nombre} (${codigoPais})`);
+      assert.equal(r.cuerpo.error, 'Las listas tienen ciudades que no están en el catálogo.');
+    }
+    assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { listasFavs: conCiudad('AR', 'Rosario') } })).status, 200);
+  });
+
+  test('una ciudad que ya estaba guardada se puede conservar aunque el admin la saque del catálogo', async () => {
+    const vieja = { codigoPais: 'AR', nombre: 'Mar de Ajó' };
+    base.tablas.usuarios.find(u => u.id === ana.id).listas_favs = JSON.stringify([{ idLista: 'l1', nombreLista: 'Costa', listaCiudades: [vieja] }]);
+    const listasFavs = [{ idLista: 'l1', nombreLista: 'Costa', listaCiudades: [vieja, { codigoPais: 'AR', nombre: 'Rosario' }] }];
+    const r = await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { listasFavs } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.listasFavs, listasFavs);
+  });
+
   test('el nombre y el email no se cambian por acá, y no se puede tocar otra cuenta', async () => {
     assert.equal((await pedir('PATCH', `/usuarios/${ana.id}`, { token: tokenDe(ana), cuerpo: { username: 'otra' } })).status, 400);
     assert.equal((await pedir('PATCH', `/usuarios/${beto.id}`, { token: tokenDe(ana), cuerpo: { mejorPuntaje: 1 } })).status, 403);
@@ -328,7 +414,15 @@ describe('comentarios', () => {
     assert.equal(r.status, 200);
     assert.deepEqual(r.cuerpo.map(c => c.mensaje), ['Primero', 'Segundo'], 'del más viejo al más nuevo');
     assert.deepEqual(Object.keys(r.cuerpo[0]).sort(), ['ciudad', 'fecha', 'id', 'mensaje', 'paisId', 'usuario', 'usuarioId']);
-    assert.equal((await pedir('GET', '/comentarios')).cuerpo.length, 3, 'sin filtros vienen todos');
+  });
+
+  test('sin la ciudad o sin el país responde 400: ya no se puede bajar todos los comentarios de una vez (informe de evaluación del 03/12/2026)', async () => {
+    base.agregarComentario({ paisId: 'ar', ciudad: 'Córdoba', usuario: ana, mensaje: 'Primero' });
+    for (const ruta of ['/comentarios', '/comentarios?paisId=ar', `/comentarios?ciudad=${encodeURIComponent('Córdoba')}`]) {
+      const r = await pedir('GET', ruta);
+      assert.equal(r.status, 400, ruta);
+      assert.equal(r.cuerpo.error, 'Faltan la ciudad y el país.', ruta);
+    }
   });
 
   test('un filtro repetido en la URL responde 400 (arreglo de la Fase 2: antes armaba un SQL inválido y daba 500)', async () => {

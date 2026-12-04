@@ -25,11 +25,20 @@ test('la cookie de sesión es Secure y SameSite=None, para que el navegador la m
   assert.match(cookie, /HttpOnly/);
 });
 
+test('la cookie va particionada (Partitioned): así Safari y Chrome con las cookies de terceros bloqueadas la guardan igual (informe de evaluación del 03/12/2026)', async () => {
+  const r = await pedir('POST', '/login', { cuerpo: { usuario: 'anabel', password: 'clave-de-ana' } });
+  assert.match(r.headers.get('set-cookie'), /Partitioned/);
+  const salir = await pedir('POST', '/logout');
+  assert.match(salir.headers.get('set-cookie'), /Partitioned/, 'para borrarla hay que nombrarla igual, con la partición');
+});
+
 test('CORS acepta solo el dominio del front configurado (la barra final del .env no importa)', async () => {
   const front = await pedir('GET', '/health', { origen: 'https://front.ejemplo.com' });
   assert.equal(front.headers.get('access-control-allow-origin'), 'https://front.ejemplo.com');
-  const local = await pedir('GET', '/health', { origen: 'http://localhost:4200' });
-  assert.equal(local.headers.get('access-control-allow-origin'), null, 'en producción no se acepta el front local');
+  for (const origen of ['http://localhost:4200', 'http://localhost:4201', 'http://127.0.0.1:3000']) {
+    const local = await pedir('GET', '/health', { origen });
+    assert.equal(local.headers.get('access-control-allow-origin'), null, `en producción no se acepta el front local (${origen})`);
+  }
 });
 
 test('desde otro dominio no se pueden cambiar datos', async () => {

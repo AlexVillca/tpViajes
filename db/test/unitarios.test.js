@@ -10,7 +10,8 @@ const {
   normalizar, parseJson, validarPassword, validarUsername, emailValido, validarMensaje, ciudadYPaisValidos, filtroValido,
   limpiarListasFavs, leerCookies, leerToken, campoDuplicado, puntajeValido, urlSegura, objetoSimple, visaValida, enValido,
   validarCiudades, ultimosMeses, datosSesion, usuarioPublico, comentarioPublico, valoracionPublica, paisPublico,
-  segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe, escaparLike, elegirOpciones, preguntaPublica, limpiarPartidas,
+  segundosDeBloqueo, claveDeIp, redIpv6, resumen, paginaDe, escaparLike, elegirOpciones, nombreParaJuego, variarBandera, crc32,
+  preguntaPublica, limpiarPartidas,
   partidas, VIDA_PARTIDA_MS, MAX_PARTIDAS, MAX_COMENTARIO, COOKIE_NOMBRE
 } = internas;
 
@@ -61,7 +62,7 @@ describe('validaciones de la cuenta', () => {
     assert.equal(validarPassword('mate-y-facturas'), null);
     assert.ok(validarPassword(12345678), 'un número no es una contraseña');
     // bcrypt solo usa 72 bytes: 37 eñes son 74 bytes.
-    assert.ok(validarPassword('ñ'.repeat(37)));
+    assert.equal(validarPassword('ñ'.repeat(37)), 'La contraseña puede tener hasta 72 caracteres.', 'antes decía "al menos 8" (informe de evaluación del 03/12/2026)');
     assert.equal(validarPassword('abc-'.repeat(18)), null, '72 bytes justos');
   });
 
@@ -347,8 +348,81 @@ describe('páginas y búsquedas del panel', () => {
   });
 });
 
+/** Un PNG de 1x1 píxel, armado a mano (firma, IHDR, IDAT e IEND), embebido como lo manda el servidor. */
+function pngDePrueba() {
+  const zlib = require('node:zlib');
+  const bloque = (tipo, datos) => {
+    const tipoYDatos = Buffer.concat([Buffer.from(tipo, 'latin1'), datos]);
+    const largo = Buffer.alloc(4);
+    largo.writeUInt32BE(datos.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(tipoYDatos));
+    return Buffer.concat([largo, tipoYDatos, crc]);
+  };
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]); // 1x1, 8 bits, color RGB
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    bloque('IHDR', ihdr), bloque('IDAT', zlib.deflateSync(Buffer.from([0, 255, 0, 0]))), bloque('IEND', Buffer.alloc(0))
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+/** Los bloques de un PNG, con su tipo y si el código de control coincide. */
+function bloquesDePng(png) {
+  const bloques = [];
+  for (let i = 8; i < png.length;) {
+    const largo = png.readUInt32BE(i);
+    const tipoYDatos = png.subarray(i + 4, i + 8 + largo);
+    bloques.push({ tipo: png.toString('latin1', i + 4, i + 8), crcBien: png.readUInt32BE(i + 8 + largo) === crc32(tipoYDatos) });
+    i += 12 + largo;
+  }
+  return bloques;
+}
+
 describe('minijuego', () => {
   const paises = ['ar', 'br', 'cl', 'uy', 'py', 'bo'].map(id => ({ id, nombre: id.toUpperCase() }));
+
+  test('elegirOpciones no pone juntos dos países con la misma bandera, como las dos partes de Egipto (informe de evaluación del 03/12/2026)', () => {
+    const conRepetidas = [
+      ...paises.map(p => ({ ...p, bandera: `${p.id}.png` })),
+      { id: 'eg-af', nombre: 'Egipto (parte africana)', bandera: 'eg.png' },
+      { id: 'eg-as', nombre: 'Egipto (parte asiática)', bandera: 'eg.png' }
+    ];
+    for (let i = 0; i < 300; i++) {
+      const opciones = elegirOpciones(conRepetidas);
+      assert.equal(opciones.length, 4);
+      assert.equal(new Set(opciones.map(p => p.bandera)).size, 4);
+    }
+  });
+
+  test('nombreParaJuego saca la aclaración entre paréntesis del final y deja el resto igual', () => {
+    assert.equal(nombreParaJuego('Egipto (parte asiática)'), 'Egipto');
+    assert.equal(nombreParaJuego('Turkey (European part)'), 'Turkey');
+    assert.equal(nombreParaJuego('Myanmar (Birmania)'), 'Myanmar');
+    assert.equal(nombreParaJuego('Argentina'), 'Argentina');
+    assert.equal(nombreParaJuego(null), '');
+  });
+
+  test('crc32 da el código de control conocido de los PNG (el del bloque IEND)', () => {
+    assert.equal(crc32(Buffer.from('IEND', 'latin1')), 0xae426082);
+  });
+
+  test('variarBandera cambia los bytes de un PNG en cada pregunta, pero sigue siendo un PNG válido (informe de evaluación del 03/12/2026)', () => {
+    const png = pngDePrueba();
+    const a = variarBandera(png);
+    const b = variarBandera(png);
+    assert.notEqual(a, png);
+    assert.notEqual(a, b, 'dos preguntas con la misma bandera no mandan los mismos bytes');
+    for (const variada of [a, b]) {
+      const bloques = bloquesDePng(Buffer.from(variada.split(',')[1], 'base64'));
+      assert.deepEqual(bloques.map(x => x.tipo), ['IHDR', 'IDAT', 'tEXt', 'IEND'], 'el dato nuevo va justo antes del final');
+      for (const bloque of bloques) assert.ok(bloque.crcBien, `el código de control de ${bloque.tipo} es correcto`);
+    }
+    // Lo que no es un PNG embebido (un SVG, una dirección o un PNG cortado) vuelve sin cambios.
+    for (const otra of ['data:image/svg+xml;base64,PHN2Zy8+', 'https://banderas.ejemplo/ar.png', 'data:image/png;base64,AAAA', null]) {
+      assert.equal(variarBandera(otra), otra);
+    }
+  });
 
   test('elegirOpciones devuelve cuatro países distintos, sin repetir', () => {
     for (let i = 0; i < 200; i++) {
