@@ -80,7 +80,7 @@ export class ListaDeListasComponent implements OnInit {
   }
 
   accederLista(idLista: string) {
-    this.router.navigate(['/listaCiudadesComp',idLista]);
+    this.router.navigate(['/favoritos', idLista]);
   }
 
   obtenerImagenesListas(listasFav: ListaFav[], paises: Pais[]): void {

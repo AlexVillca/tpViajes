@@ -10,6 +10,7 @@ import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { PaisesService } from '../../../core/service/paises.service';
 import { FeedbackService } from '../../../core/service/feedback.service';
+import { TituloPaginaService } from '../../../core/service/titulo-pagina.service';
 import { AtraccionEnViaje, DiaDeViaje, MAX_ATRACCIONES_POR_DIA, MAX_DIAS, Viaje, ViajesService } from '../../../core/service/viajes.service';
 import { distanciaKm, distanciaTotalKm, ordenPorCercania, Punto } from '../../../core/utils/distancia.util';
 import { normalizarTexto } from '../../../core/utils/texto.util';
@@ -62,6 +63,7 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
   private readonly viajesService = inject(ViajesService);
   private readonly paisesService = inject(PaisesService);
   private readonly feedback = inject(FeedbackService);
+  private readonly titulo = inject(TituloPaginaService);
   private readonly idioma = inject(IdiomaService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -106,6 +108,7 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
         this.armarCatalogo(paises);
         this.viaje = viaje;
         this.nombreEditado = viaje.nombre;
+        this.titulo.establecer(this.route, () => this.viaje?.nombre ?? '');
         this.cargando = false;
         this.actualizarDia();
       },
@@ -299,6 +302,7 @@ export class ViajeDetalleComponent implements OnInit, OnDestroy, ConCambiosSinGu
       return;
     }
     this.viaje.nombre = nombre;
+    this.titulo.establecer(this.route, () => this.viaje?.nombre ?? '');
     this.huboCambios();
   }
 

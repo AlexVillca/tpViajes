@@ -35,22 +35,17 @@ export class NavbarComponent implements OnInit{
     const segmentos = this.routerService.parseUrl(this.routerService.url)
       .root.children['primary']?.segments.map(segmento => segmento.path) ?? [];
 
-    if (segmentos.length === 0 || (segmentos.length === 1 && segmentos[0] === 'home')) {
-      return 'inicio';
-    }
+    if (segmentos.length === 0) return 'inicio';
 
-    // La exploración y las fichas de país y de ciudad son de la misma sección, tengan los segmentos que tengan.
+    // La exploración y las fichas de país y de ciudad son de la misma sección, tengan los segmentos que tengan;
+    // lo mismo los favoritos (la página de listas y cada lista) y los viajes.
     if (['paises', 'pais', 'ciudad'].includes(segmentos[0])) return 'paises';
+    if (segmentos[0] === 'favoritos') return 'favoritos';
+    if (segmentos[0] === 'viajes') return 'viajes';
     if (segmentos.length === 1) {
-      if (segmentos[0] === 'favoritos') return 'favoritos';
-      if (segmentos[0] === 'Juego') return 'minijuego';
+      if (segmentos[0] === 'juego') return 'minijuego';
       if (segmentos[0] === 'ranking') return 'ranking';
       if (segmentos[0] === 'mi-mapa') return 'mi-mapa';
-    }
-    if (segmentos[0] === 'viajes') return 'viajes';
-
-    if (segmentos.length === 2 && segmentos[0] === 'listaCiudadesComp') {
-      return 'favoritos';
     }
 
     return '';
@@ -86,7 +81,7 @@ export class NavbarComponent implements OnInit{
 
   logOut(){
     this.cerrarMenus();
-    this.usuariosService.logout().subscribe(() => this.routerService.navigate(['home']));
+    this.usuariosService.logout().subscribe(() => this.routerService.navigate(['/']));
   }
 
   @HostListener('document:click', ['$event'])

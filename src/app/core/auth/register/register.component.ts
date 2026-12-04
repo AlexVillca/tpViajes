@@ -1,4 +1,4 @@
-import { usuarioSinTrucos, contrasenaNoTrivial } from '../../../validators/credenciales.validator';
+import { usuarioSinTrucos, contrasenaNoTrivial, emailComoElServidor, contrasenaHasta72Bytes } from '../../../validators/credenciales.validator';
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -25,8 +25,8 @@ export class RegisterComponent {
   fb = inject(FormBuilder)
   formulario = this.fb.nonNullable.group({
     username:["",[Validators.required,Validators.minLength(4),Validators.maxLength(20),Validators.pattern(/^[^@]+$/),usuarioSinTrucos]],
-    email:["",[Validators.required,Validators.email]],
-    password:["",[Validators.required,Validators.minLength(8),Validators.maxLength(20),contrasenaNoTrivial]],
+    email:["",[Validators.required,emailComoElServidor]],
+    password:["",[Validators.required,Validators.minLength(8),contrasenaHasta72Bytes,contrasenaNoTrivial]],
 
   });
   user:Usuario = {
@@ -57,7 +57,7 @@ export class RegisterComponent {
     this.enviando = true;
 
     this.user.username = this.formulario.get('username')?.value || "";
-    this.user.email = this.formulario.get('email')?.value || "";
+    this.user.email = (this.formulario.get('email')?.value || "").trim();
     this.user.password = this.formulario.get('password')?.value || "";
 
     // El backend valida la unicidad del usuario y el email; ante un dato repetido devuelve 409.
@@ -65,7 +65,7 @@ export class RegisterComponent {
       next: () => {
         this.registroExitoso = true;
         setTimeout(() => {
-          this.routerService.navigate(['login']);
+          this.routerService.navigate(['/ingresar']);
         }, 4000);
       },
       error: (error) => {

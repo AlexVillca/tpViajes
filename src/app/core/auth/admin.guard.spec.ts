@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree } from '@angular/router';
 import { adminGuard } from './admin.guard';
 import { IdUsuarioService, SessionUser } from '../service/id-usuario.service';
+import { FeedbackService } from '../service/feedback.service';
 
 describe('adminGuard', () => {
   function ejecutar(sesion: SessionUser | null): boolean | UrlTree {
@@ -13,12 +14,15 @@ describe('adminGuard', () => {
 
   it('sin sesión manda al login recordando a dónde iba', () => {
     const resultado = ejecutar(null) as UrlTree;
-    expect(TestBed.inject(Router).serializeUrl(resultado)).toBe('/login?returnUrl=%2Fadmin');
+    expect(TestBed.inject(Router).serializeUrl(resultado)).toBe('/ingresar?returnUrl=%2Fadmin');
   });
 
-  it('un usuario común vuelve al inicio', () => {
+  it('un usuario común vuelve al inicio con el aviso de que la sección es solo para administradores', () => {
     const resultado = ejecutar({ id: '1', username: 'viajera', email: 'v@e.com', rol: 'usuario' }) as UrlTree;
     expect(TestBed.inject(Router).serializeUrl(resultado)).toBe('/');
+    let aviso: unknown = null;
+    TestBed.inject(FeedbackService).message$.subscribe(m => (aviso = m));
+    expect(aviso).toEqual({ text: 'mensajes.soloAdmin', type: 'error' });
   });
 
   it('un admin entra', () => {

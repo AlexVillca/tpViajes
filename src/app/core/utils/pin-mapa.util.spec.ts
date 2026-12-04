@@ -8,4 +8,14 @@ describe('pin-mapa.util', () => {
     expect(caja.querySelector('span')!.textContent).toBe('7');
     expect(caja.querySelector('span')!.className).toContain('rounded-full');
   });
+
+  it('un número de dos cifras entra en el mismo círculo de tamaño fijo, y el pin no trae nada más que el número', () => {
+    const caja = document.createElement('div');
+    caja.innerHTML = htmlPinAtraccion(12);
+    const circulo = caja.querySelector('span')!;
+    expect(caja.children.length).toBe(1);
+    expect(circulo.children.length).toBe(0);
+    expect(circulo.textContent).toBe('12');
+    expect(circulo.className.split(' ')).toEqual(jasmine.arrayContaining(['h-[30px]', 'w-[30px]']));
+  });
 });

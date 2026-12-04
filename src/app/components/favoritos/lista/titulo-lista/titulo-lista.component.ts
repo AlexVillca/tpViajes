@@ -40,8 +40,14 @@ export class TituloListaComponent{
 
 
   guardarNuevoTitulo():void{
+    // Un nombre vacío o con solo espacios no se guarda: se avisa y se sigue editando.
+    if(this.tituloInput.trim() === ""){
+      this.tituloInput = "";
+      this.mostrarErrorTemporal('favoritos.nombreVacio');
+      return;
+    }
     this.tituloInput = this.tituloInput.trim();
-    if(this.tituloInput === "" || this.tituloInput === this.nombreOriginal){
+    if(this.tituloInput === this.nombreOriginal){
       this.cancelarNuevoTitulo();
       return;
     }
@@ -50,7 +56,7 @@ export class TituloListaComponent{
       {
        next: (response:boolean) => {
             if(response){
-              this.mostrarErrorTemporal();
+              this.mostrarErrorTemporal('favoritos.nombreExistente');
             }else{
               this.nombreOriginal = this.tituloInput;
               this.cambiarEditarTitulo();
@@ -66,9 +72,13 @@ export class TituloListaComponent{
 
   private errorTimeout?: ReturnType<typeof setTimeout>;
   mensajeNombreRepetido:boolean = false;
+  /** Clave del aviso que se muestra debajo del nombre (repetido o vacío). */
+  mensajeError = 'favoritos.nombreExistente';
 
-  mostrarErrorTemporal() {
+  mostrarErrorTemporal(clave: string) {
+    this.mensajeError = clave;
     this.mensajeNombreRepetido= true;
+    clearTimeout(this.errorTimeout);
 
     this.errorTimeout = setTimeout(() => {
       this.mensajeNombreRepetido = false;

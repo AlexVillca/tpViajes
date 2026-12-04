@@ -11,6 +11,7 @@ import { PaisDataService } from '../../../core/service/pais-data.service';
 import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { valorExistenteMap } from '../../../validators/valorExistenteMap.validator';
 import { maxItemsValidator } from '../../../validators/maxItems.validator';
+import { textoNoVacio } from '../../../validators/textoNoVacio.validator';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { DialogoDirective } from '../../utils/dialogo/dialogo.directive';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -51,7 +52,7 @@ export class PopUpGuardarFavoritosComponent implements OnDestroy {
   listasConLaCiudad = new Set<string>();
 
   formulario: FormGroup = this.fb.group({
-    nuevocheckboxListaFavorito: ['', [Validators.required, valorExistenteMap(this.mapNombresListas), maxItemsValidator(this.mapNombresListas, 6)]],
+    nuevocheckboxListaFavorito: ['', [Validators.required, textoNoVacio, valorExistenteMap(this.mapNombresListas), maxItemsValidator(this.mapNombresListas, 6)]],
     checkboxesListasFavoritos: this.fb.group({})
   });
 

@@ -21,8 +21,42 @@ describe('NavbarComponent - sección resaltada', () => {
     expect(seccion('/paises')).toBe('paises');
     expect(seccion('/pais/ar')).toBe('paises');
     expect(seccion('/ciudad/ar/C%C3%B3rdoba')).toBe('paises');
-    expect(seccion('/home')).toBe('inicio');
-    expect(seccion('/listaCiudadesComp/3')).toBe('favoritos');
+    expect(seccion('/')).toBe('inicio');
+    expect(seccion('/juego')).toBe('minijuego');
+    expect(seccion('/mi-mapa')).toBe('mi-mapa');
+    expect(seccion('/viajes/abc')).toBe('viajes');
+    expect(seccion('/favoritos')).toBe('favoritos');
+    expect(seccion('/favoritos/3')).toBe('favoritos');
     expect(seccion('/admin')).toBe('');
+  });
+});
+
+describe('NavbarComponent - accesos a la cuenta', () => {
+  const crear = (sesion: unknown): HTMLElement => {
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent],
+      providers: [proveerTraducciones(), provideRouter([]),
+        { provide: IdUsuarioService, useValue: { session$: new BehaviorSubject(sesion) } },
+        { provide: UsuariosService, useValue: { logout: () => of(undefined) } }]
+    });
+    const fixture = TestBed.createComponent(NavbarComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  };
+  const destinos = (contenedor: Element) => Array.from(contenedor.querySelectorAll('a')).map(a => a.getAttribute('href'));
+
+  it('sin sesión, para los celulares angostos hay un ícono de cuenta y el menú suma "Iniciar sesión" y "Registro"', () => {
+    const nav = crear(null);
+    const icono = nav.querySelector<HTMLAnchorElement>('a[aria-label="Iniciar sesión o crear una cuenta"]');
+    expect(icono?.getAttribute('href')).toBe('/ingresar');
+    expect(destinos(nav.querySelector('#navbar-menu')!)).toEqual(['/', '/paises', '/juego', '/ranking', '/ingresar', '/registro']);
+  });
+
+  it('con sesión no aparecen esos accesos y sí el menú de la cuenta', () => {
+    const nav = crear({ id: '1', username: 'viajera', email: 'v@mail.com', rol: 'usuario' });
+    expect(nav.querySelector('a[aria-label="Iniciar sesión o crear una cuenta"]')).toBeNull();
+    expect(nav.querySelector('a[href="/registro"]')).toBeNull();
+    expect(destinos(nav.querySelector('#navbar-menu')!)).toEqual(['/', '/paises', '/juego', '/ranking']);
+    expect(nav.querySelector('[aria-controls="navbar-user-menu"]')).not.toBeNull();
   });
 });

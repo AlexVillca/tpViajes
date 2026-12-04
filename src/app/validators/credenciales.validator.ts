@@ -50,3 +50,32 @@ export const contrasenaNoTrivial: ValidatorFn = (control: AbstractControl): Vali
   const repetida = new Set([...valor]).size === 1;
   return soloEspacios || repetida || CONTRASENAS_COMUNES.has(limpia) || igualAlUsuario ? { contrasenaDebil: true } : null;
 };
+
+/** La misma regla que usa el servidor para el email: algo@algo.algo, sin espacios y hasta 254 caracteres. */
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Valida el email igual que el servidor. Validators.email de Angular acepta "a@b" (sin punto en el dominio),
+ * que el servidor rechaza: el formulario parecía bien y al enviar volvía un error. Devuelve la misma clave
+ * { email: true } que Validators.email, así los formularios muestran el mensaje que ya tenían.
+ * Se valida el texto sin los espacios de los costados porque los formularios lo mandan recortado.
+ */
+export const emailComoElServidor: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const valor = typeof control.value === 'string' ? control.value.trim() : '';
+  if (!valor) return null;
+  return valor.length <= 254 && EMAIL_VALIDO.test(valor) ? null : { email: true };
+};
+
+/** bcrypt, con el que el servidor guarda la contraseña, usa solo los primeros 72 bytes. */
+export const MAXIMO_BYTES_CONTRASENA = 72;
+
+/**
+ * Tope de la contraseña igual al del servidor: 72 bytes (una letra con tilde o una ñ ocupa 2). Antes el front
+ * cortaba en 20 caracteres y no dejaba usar una frase larga, que es justamente una contraseña más segura.
+ * Devuelve la clave "maxlength" con la misma forma que Validators.maxLength, así se muestra el mensaje que ya existía.
+ */
+export const contrasenaHasta72Bytes: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const valor = typeof control.value === 'string' ? control.value : '';
+  const bytes = new TextEncoder().encode(valor).length;
+  return bytes > MAXIMO_BYTES_CONTRASENA ? { maxlength: { requiredLength: MAXIMO_BYTES_CONTRASENA, actualLength: bytes } } : null;
+};

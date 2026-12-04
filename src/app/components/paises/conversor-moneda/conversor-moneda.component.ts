@@ -23,6 +23,14 @@ export class ConversorMonedaComponent implements OnInit, OnChanges, OnDestroy {
 
   monedasBase = ['ARS', 'USD', 'EUR', 'BRL', 'CLP', 'MXN', 'GBP'];
 
+  /**
+   * Las monedas que se pueden elegir como origen: todas menos la del país. Antes, en Argentina, la cuenta
+   * era de pesos a pesos (1000 ARS = 1000 ARS).
+   */
+  get opcionesBase(): string[] {
+    return this.monedasBase.filter(moneda => moneda !== this.monedaDestino);
+  }
+
   monedaDestino: string | null = null;
   baseSeleccionada = 'ARS';
   monto = 1000;
@@ -54,6 +62,7 @@ export class ConversorMonedaComponent implements OnInit, OnChanges, OnDestroy {
     this.error = null;
     this.cargando = false;
     this.monedaDestino = this.currencyService.extraerCodigoIso(this.monedaPais);
+    if (this.baseSeleccionada === this.monedaDestino) this.baseSeleccionada = this.opcionesBase[0];
     if (this.monedaDestino) {
       this.cargarTasas();
     }

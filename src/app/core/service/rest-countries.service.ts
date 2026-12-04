@@ -130,6 +130,14 @@ export class RestCountriesService {
     if (error instanceof Error) {
       return throwError(() => error);
     }
+    // 502/503/504: el servidor no tiene la clave o REST Countries no respondió. No es una falla de la ficha:
+    // se avisa con un mensaje tranquilo y el resto de la página sigue andando.
+    if (error instanceof HttpErrorResponse && [502, 503, 504].includes(error.status)) {
+      return throwError(() => new Error('infoPais.noDisponible'));
+    }
+    if (error instanceof HttpErrorResponse && error.status === 404) {
+      return throwError(() => new Error('mensajes.sinInfoPais'));
+    }
 
     return buildHttpError(error as HttpErrorResponse, fallbackMessage);
   }

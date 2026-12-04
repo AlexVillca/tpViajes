@@ -21,6 +21,9 @@
     <li class="min-w-0 break-words rounded-xl border border-solid border-superficie-linea bg-superficie p-3 text-sm font-medium leading-relaxed text-tinta-suave [overflow-wrap:anywhere]" *ngFor="let u of topUsuarios; let i = index">
       {{ 'juego.puntos' | translate: { posicion: i + 1, nombre: u.username || ('juego.usuario' | translate), puntos: u.mejorPuntaje || 0 } }}
     </li>
+    <!-- Antes, sin puntajes todavía, el título quedaba solo y parecía que faltaba algo. -->
+    <li class="min-w-0 text-sm leading-relaxed text-tinta-suave sm:col-span-3 lg:col-span-1" *ngIf="!errorRanking && topUsuarios.length === 0">{{ 'ranking.vacio' | translate }}</li>
+    <li class="min-w-0 text-xs leading-relaxed text-tinta-suave sm:col-span-3 lg:col-span-1" *ngIf="!flag">{{ 'juego.historicoSinSesion' | translate }}</li>
   </ul>
 
     <p class="m-0 rounded-2xl border border-solid border-peligro-borde bg-peligro-fondo p-4 text-center text-sm leading-relaxed text-peligro-oscuro" *ngIf="errorRanking" role="alert">{{ errorRanking | translate }}</p>

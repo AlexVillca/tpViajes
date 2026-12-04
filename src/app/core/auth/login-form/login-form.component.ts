@@ -9,6 +9,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 /**
  * Formulario de inicio de sesión. Ante credenciales inválidas muestra un mensaje genérico (no revela
  * si la cuenta existe) y, al entrar, respeta el returnUrl para volver a donde se quería ir.
+ * Si llegó acá porque la sesión venció (motivo=sesion-vencida), lo avisa arriba del formulario.
  */
 @Component({
   selector: 'app-login-form',
@@ -28,6 +29,8 @@ export class LoginFormComponent {
 
   credencialesInvalidas = false;
   serverError = '';
+  /** La sesión venció o se cerró desde otro lado (lo marca el interceptor al recibir un 401). */
+  readonly sesionVencida = this.route.snapshot.queryParamMap.get('motivo') === 'sesion-vencida';
   loguearse(){
     this.credencialesInvalidas = false;
     this.serverError = '';
@@ -39,8 +42,7 @@ export class LoginFormComponent {
       {
         next:(ok)=>{
           if(ok){
-            const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-            this.routerService.navigateByUrl(returnUrl || '/home');
+            this.routerService.navigateByUrl(paginaDeVuelta(this.route.snapshot.queryParamMap.get('returnUrl')));
           }else{
             this.credencialesInvalidas = true;
           }
@@ -54,3 +56,12 @@ export class LoginFormComponent {
 
 }
 
+/**
+ * La página a la que se vuelve después de entrar: solo direcciones de la propia app ("/algo"), nunca el login o el
+ * registro (volvería a pedir los datos) ni direcciones de otro sitio ("//sitio.com").
+ */
+export function paginaDeVuelta(returnUrl: string | null): string {
+  if (!returnUrl || !returnUrl.startsWith('/') || returnUrl.startsWith('//')) return '/';
+  if (/^\/(ingresar|registro|login|register)(?=$|[/?#])/.test(returnUrl)) return '/';
+  return returnUrl;
+}

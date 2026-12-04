@@ -1,5 +1,6 @@
 import { MapComponent, PuntoCiudad } from './../../map/map.component';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { take } from 'rxjs';
@@ -14,6 +15,8 @@ import { DatoPipe } from '../../../core/i18n/idioma.pipes';
 import { imagenPorDefecto } from '../../../core/utils/imagen.util';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { puntoDeCiudad } from '../../../core/utils/geo';
+import { FeedbackService } from '../../../core/service/feedback.service';
+import { TituloPaginaService } from '../../../core/service/titulo-pagina.service';
 
 /**
  * Página de detalle de un país. Usa el país que está en memoria o, si se recargó o se abrió un link
@@ -35,12 +38,19 @@ export class PaisDetailComponent implements OnInit {
   pais$ = this.paisDataService.pais$;
   cargando = false;
   private idioma = inject(IdiomaService);
+  private feedback = inject(FeedbackService);
+  private titulo = inject(TituloPaginaService);
+  private destroyRef = inject(DestroyRef);
   /** Ciudad señalada con el mouse o el foco, en el mapa o en la lista: se resalta en los dos lados. */
   ciudadResaltada: string | null = null;
   private memoPuntos?: { pais: Pais; idioma: string; puntos: PuntoCiudad[] };
 
   ngOnInit(): void {
     window.scrollTo(0, 0);
+    // La pestaña lleva el nombre del país (en el idioma de la interfaz).
+    this.pais$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(pais => {
+      if (pais) this.titulo.establecer(this.route, () => this.idioma.dato(pais, 'nombre'));
+    });
     const id = this.route.snapshot.paramMap.get('id');
     this.pais$.pipe(take(1)).subscribe(actual => {
       // Camino rápido: ya tengo en memoria el país que pide la URL (llegué con un click).
@@ -48,13 +58,14 @@ export class PaisDetailComponent implements OnInit {
       // Recarga o link compartido: rearmo el país desde el servidor a partir del id de la URL.
       if (!id) { this.router.navigate(['/paises']); return; }
       this.cargando = true;
+      // Si el país no existe (o está oculto), se avisa y se vuelve a la lista; antes volvía sin decir nada.
       this.paisesService.getPaisPorId(id).subscribe({
         next: pais => {
           this.cargando = false;
           if (pais) this.paisDataService.setPais(pais);
-          else this.router.navigate(['/paises']);
+          else this.volverConAviso('mensajes.paisInexistente');
         },
-        error: () => { this.cargando = false; this.router.navigate(['/paises']); }
+        error: (error: Error) => { this.cargando = false; this.volverConAviso(error?.message || 'mensajes.cargarPaises'); }
       });
     });
   }
@@ -96,6 +107,11 @@ export class PaisDetailComponent implements OnInit {
 
   volver() {
     this.router.navigate(['/paises']);
+  }
+
+  private volverConAviso(mensaje: string): void {
+    this.feedback.error(mensaje);
+    this.router.navigate(['/paises'], { replaceUrl: true });
   }
 
   setImagenError = imagenPorDefecto;

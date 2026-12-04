@@ -40,4 +40,21 @@ describe('SelectorIdiomaComponent', () => {
     expect(titulo.textContent).toBe('Back');
     expect(document.documentElement.lang).toBe('en');
   });
+
+  it('recuerda el idioma elegido y con otro clic vuelve al español', () => {
+    const fixture = TestBed.createComponent(PaginaDePruebaComponent);
+    fixture.detectChanges();
+    const boton: HTMLButtonElement = fixture.nativeElement.querySelector('button[role="switch"]');
+
+    boton.click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('deruta_idioma')).toBe('en');
+
+    boton.click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('deruta_idioma')).toBe('es');
+    expect(boton.getAttribute('aria-checked')).toBe('false');
+    expect(fixture.nativeElement.querySelector('h1').textContent).toBe('Volver');
+    expect(document.documentElement.lang).toBe('es');
+  });
 });

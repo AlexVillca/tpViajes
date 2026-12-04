@@ -26,6 +26,7 @@ import { LoginFormComponent } from './core/auth/login-form/login-form.component'
 import { RegisterComponent } from './core/auth/register/register.component';
 import { ContactUsComponent } from './components/home/contact-us/contact-us.component';
 import { AboutUsComponent } from './components/home/about-us/about-us.component';
+import { NoEncontradaComponent } from './components/no-encontrada/no-encontrada.component';
 import { proveerTraducciones } from './core/i18n/traducciones.providers';
 
 describe('AppComponent - fondo compartido', () => {
@@ -48,15 +49,16 @@ describe('AppComponent - fondo compartido', () => {
       imports: [AppComponent],
       providers: [proveerTraducciones(), provideRouter([
         { path: '', component: HomeComponent },
-        { path: 'fichaUser', component: FichaUserComponent },
+        { path: 'perfil', component: FichaUserComponent },
         { path: 'paises', component: ExplorarComponent },
         { path: 'pais', component: PaisDetailComponent },
         { path: 'ciudad', component: CiudadDetailComponent },
         { path: 'favoritos', component: ListaDeListasComponent },
-        { path: 'login', component: LoginFormComponent },
-        { path: 'register', component: RegisterComponent },
-        { path: 'contact', component: ContactUsComponent },
-        { path: 'about', component: AboutUsComponent }
+        { path: 'ingresar', component: LoginFormComponent },
+        { path: 'registro', component: RegisterComponent },
+        { path: 'contacto', component: ContactUsComponent },
+        { path: 'nosotros', component: AboutUsComponent },
+        { path: '**', component: NoEncontradaComponent }
       ]),
       { provide: IdUsuarioService, useValue: { session$: session, id$: of('usuario') } },
       { provide: UsuariosService, useValue: { obtenerListasFav: () => of([]), comprobarNombreExistenteDeLista: () => of(false) } },
@@ -85,7 +87,7 @@ describe('AppComponent - fondo compartido', () => {
     const video: HTMLVideoElement = fixture.nativeElement.querySelector('video');
     expect(video.muted && video.autoplay && video.loop && video.playsInline).toBeTrue();
     expect(video.querySelector('source')?.getAttribute('src')).toBe('assets/background-video.mp4');
-    for (const url of ['/', '/fichaUser', '/paises', '/pais', '/ciudad', '/login', '/register', '/contact', '/about', '/favoritos']) {
+    for (const url of ['/', '/perfil', '/paises', '/pais', '/ciudad', '/ingresar', '/registro', '/contacto', '/nosotros', '/no-existe', '/favoritos']) {
       await TestBed.inject(NgZone).run(() => router.navigateByUrl(url));
       fixture.detectChanges();
       await fixture.whenStable();
@@ -123,7 +125,7 @@ describe('AppComponent - fondo compartido', () => {
   it('mantiene capas, contraste de paneles, controles y footer en flujo a distintos tamaños', async () => {
     Object.defineProperty(preferencia, 'matches', { value: true });
     fixture.detectChanges();
-    await TestBed.inject(NgZone).run(() => router.navigateByUrl('/fichaUser'));
+    await TestBed.inject(NgZone).run(() => router.navigateByUrl('/perfil'));
     fixture.detectChanges();
     const styles = Array.from(document.styleSheets).map(sheet => {
       try { return Array.from(sheet.cssRules).map(rule => rule.cssText).join('\n'); } catch { return ''; }

@@ -4,7 +4,7 @@
     <h1 class="m-0 break-words text-center text-3xl font-bold leading-tight tracking-tight text-tinta [overflow-wrap:anywhere] sm:text-4xl">{{nombreOriginal}}</h1>
   }@else {
     <input class="campo max-w-[220px] text-lg font-semibold text-marca-texto [&.error]:border-peligro [&.error]:text-peligro" maxlength="20" [class.error]="mensajeNombreRepetido" (ngModelChange)="onTituloChange()" type="text" [attr.aria-label]="'favoritos.nombreLista' | translate" [(ngModel)]="tituloInput" >
-    <small class="order-last w-full text-center text-sm text-peligro" [class.invisible]="!mensajeNombreRepetido">{{ 'favoritos.nombreExistente' | translate }}</small>
+    <small class="order-last w-full text-center text-sm text-peligro" [class.invisible]="!mensajeNombreRepetido">{{ mensajeError | translate }}</small>
   }
 
   <div class="flex items-center gap-1.5">

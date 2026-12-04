@@ -1,19 +1,19 @@
-import { PaisesService } from './../../../core/service/paises.service';
+import { PaisesService } from '../../core/service/paises.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, EventEmitter, inject, Output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ComentariosService } from '../../../core/service/comentarios.service';
-import { Comentario } from '../../../models/interface/pais.interface';
-import { CiudadDataService } from '../../../core/service/ciudad-data.service';
-import { PaisDataService } from '../../../core/service/pais-data.service';
-import { IdUsuarioService } from '../../../core/service/id-usuario.service';
-import { FeedbackService } from '../../../core/service/feedback.service';
+import { ComentariosService } from '../../core/service/comentarios.service';
+import { Comentario } from '../../models/interface/pais.interface';
+import { CiudadDataService } from '../../core/service/ciudad-data.service';
+import { PaisDataService } from '../../core/service/pais-data.service';
+import { IdUsuarioService } from '../../core/service/id-usuario.service';
+import { FeedbackService } from '../../core/service/feedback.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import {finalize, take} from 'rxjs';
-import { AutoajustarDirective } from '../../utils/autoajustar/autoajustar.directive';
-import {validarComentario, COMENTARIO_MAX} from '../../../core/utils/moderacion'
+import { combineLatest, finalize, take } from 'rxjs';
+import { AutoajustarDirective } from '../utils/autoajustar/autoajustar.directive';
+import {validarComentario, COMENTARIO_MAX} from '../../core/utils/moderacion'
 
 @Component({
   selector: 'app-comentarios',
@@ -76,12 +76,29 @@ private readonly ERRORES: Record<string, string> = {
   private destroyRef = inject(DestroyRef);
 
   ngOnInit() {
-    // Sigue al país mientras el formulario está en pantalla, y se corta solo al salir.
-    this.pais$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(pais => {
-      if (pais) {
-        this.idPais = pais.id || '';
+    // Sigue al país y a la ciudad mientras el formulario está en pantalla, y se corta solo al salir.
+    // Al llegar a una ciudad, el recuadro muestra el borrador que haya quedado de esa ciudad.
+    combineLatest([this.pais$, this.cds.ciudad$]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([pais, ciudad]) => {
+      if (pais) this.idPais = pais.id || '';
+      if (ciudad) this.nombreCiudad = ciudad.nombre;
+      const clave = this.claveBorrador();
+      if (clave !== this.claveActual) {
+        this.claveActual = clave;
+        this.formulario.reset({ comentario: leerBorrador(clave) }, { emitEvent: false });
       }
     });
+    // Lo que se escribe queda guardado como borrador hasta publicarlo o cancelarlo.
+    this.formulario.controls.comentario.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(texto => guardarBorrador(this.claveActual, texto));
+  }
+
+  /**
+   * Borrador del comentario, uno por ciudad, guardado solo en esta pestaña (sessionStorage). Si la sesión vence
+   * justo al publicar, la app va al login y después vuelve a la ciudad: el texto sigue ahí en vez de perderse.
+   */
+  private claveActual: string | null = null;
+  private claveBorrador(): string | null {
+    return this.idPais && this.nombreCiudad ? `${PREFIJO_BORRADOR}${this.idPais}|${this.nombreCiudad}` : null;
   }
 
   idUser = inject(IdUsuarioService);
@@ -156,4 +173,25 @@ agregarComentarioDb() {
     }
   });
 }
+}
+
+const PREFIJO_BORRADOR = 'deruta_borrador_comentario:';
+
+function leerBorrador(clave: string | null): string {
+  if (!clave) return '';
+  try {
+    return sessionStorage.getItem(clave) ?? '';
+  } catch {
+    return ''; // sin almacenamiento disponible (algunos modos privados): no hay borrador
+  }
+}
+
+function guardarBorrador(clave: string | null, texto: string): void {
+  if (!clave) return;
+  try {
+    if (texto.trim()) sessionStorage.setItem(clave, texto);
+    else sessionStorage.removeItem(clave);
+  } catch {
+    // Sin almacenamiento disponible: el comentario se puede escribir igual, solo que sin borrador.
+  }
 }

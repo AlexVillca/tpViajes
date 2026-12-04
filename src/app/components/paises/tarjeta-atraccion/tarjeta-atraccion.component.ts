@@ -2,7 +2,7 @@ import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Atraccion } from '../../../models/interface/pais.interface';
-import { DatoPipe } from '../../../core/i18n/idioma.pipes';
+import { DatoPipe, NumeroPipe } from '../../../core/i18n/idioma.pipes';
 import { imagenPorDefecto } from '../../../core/utils/imagen.util';
 
 /**
@@ -13,7 +13,7 @@ import { imagenPorDefecto } from '../../../core/utils/imagen.util';
 @Component({
   selector: 'app-tarjeta-atraccion',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, DatoPipe],
+  imports: [CommonModule, TranslatePipe, DatoPipe, NumeroPipe],
   templateUrl: './tarjeta-atraccion.component.html',
   host: { class: 'block' }
 })

@@ -2,14 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { BehaviorSubject, of, throwError } from 'rxjs';
-import { FeedbackService } from '../../../../core/service/feedback.service';
+import { FeedbackService } from '../../core/service/feedback.service';
 import { ComentariosListComponent } from './comentarios-list.component';
-import { ComentariosService } from '../../../../core/service/comentarios.service';
-import { CiudadDataService } from '../../../../core/service/ciudad-data.service';
-import { PaisDataService } from '../../../../core/service/pais-data.service';
-import { IdUsuarioService } from '../../../../core/service/id-usuario.service';
-import { Comentario } from '../../../../models/interface/pais.interface';
-import { proveerTraducciones } from '../../../../core/i18n/traducciones.providers';
+import { ComentariosService } from '../../core/service/comentarios.service';
+import { CiudadDataService } from '../../core/service/ciudad-data.service';
+import { PaisDataService } from '../../core/service/pais-data.service';
+import { IdUsuarioService } from '../../core/service/id-usuario.service';
+import { Comentario } from '../../models/interface/pais.interface';
+import { proveerTraducciones } from '../../core/i18n/traducciones.providers';
 
 describe('ComentariosListComponent - paginación', () => {
   const comentarios: Comentario[] = Array.from({ length: 12 }, (_, i) => ({

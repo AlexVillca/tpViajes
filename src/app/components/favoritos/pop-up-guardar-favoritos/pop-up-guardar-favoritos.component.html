@@ -33,6 +33,8 @@
           <div class="min-h-[15px]">
             @if(nuevaListaInput.errors?.['required'] && nuevaListaInput.touched){
               <small class="mensaje-error block">{{ 'favoritos.ingresaNombre' | translate }}</small>
+            }@else if(nuevaListaInput.errors?.['soloEspacios'] && nuevaListaInput.touched){
+              <small class="mensaje-error block">{{ 'favoritos.nombreVacio' | translate }}</small>
             }@else{
               @if(nuevaListaInput.errors?.['maxItemsAlcanzado'] && nuevaListaInput.touched){
                 <small class="mensaje-error block">{{ 'favoritos.maximoListas' | translate }}</small>

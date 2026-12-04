@@ -7,8 +7,10 @@ import { environment } from '../../../environments/environment';
 
 /**
  * Las peticiones a la API propia viajan con credenciales para que el navegador
- * envíe la cookie httpOnly de la sesión. Ante un 401 (sesión vencida o inexistente)
- * se cierra la sesión local; un 403 solo significa falta de permiso y no la cierra.
+ * envíe la cookie httpOnly de la sesión. Ante un 401 (sesión vencida o cerrada desde otro lado)
+ * se cierra la sesión local y se va al login con un aviso y con la página donde estaba (returnUrl),
+ * para volver ahí después de entrar. Antes mandaba al login sin explicar nada y después al inicio.
+ * Un 403 solo significa falta de permiso y no cierra la sesión.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const idUs = inject(IdUsuarioService);
@@ -22,9 +24,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(peticion).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (esApiPropia && !esLogin && !esVerificacionSesion && error.status === 401) {
+      // Solo el primer 401 lleva al login: si varios pedidos fallan juntos, los demás encuentran la sesión ya cerrada.
+      if (esApiPropia && !esLogin && !esVerificacionSesion && error.status === 401 && idUs.isLoggedIn) {
         idUs.clearUserId();
-        router.navigate(['/login']);
+        const actual = router.url || '/';
+        const queryParams = actual.startsWith('/ingresar') ? { motivo: 'sesion-vencida' } : { motivo: 'sesion-vencida', returnUrl: actual };
+        router.navigate(['/ingresar'], { queryParams });
       }
       return throwError(() => error);
     })

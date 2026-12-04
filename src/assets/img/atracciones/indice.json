@@ -554,6 +554,16 @@
   "archivoCommons": "Antiquities_of_Failaka_island_03.JPG",
   "urlOriginal": "url_imagen_ruinas_griegas_failaka.jpg"
  },
+ "34fb|Cochabamba|Monumento al Cristo de la Concordia": {
+  "imagen": "assets/img/atracciones/34fb/cochabamba--monumento-al-cristo-de-la-concordia.webp",
+  "archivoCommons": "Cristo de la concordia 04.jpg",
+  "credito": {
+   "autor": "Edilson Trujillo Álbarez",
+   "licencia": "CC BY-SA 4.0",
+   "fuente": null
+  },
+  "urlOriginal": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2f/e1/51/a7/caption.jpg?w=1400&h=-1&s=1"
+ },
  "34fb|La Paz|Mercado de las Brujas": {
   "imagen": "assets/img/atracciones/34fb/la-paz--mercado-de-las-brujas.webp",
   "archivoCommons": "20170812_Bolivia_1830_La_Paz_sRGB_(26204370699).jpg",
@@ -1103,6 +1113,16 @@
   "imagen": "assets/img/atracciones/7b2a/berlin--reichstag.webp",
   "archivoCommons": "Reichstagsgebäude_von_Westen.jpg",
   "urlOriginal": "https://media.gettyimages.com/id/161820951/es/foto/reichstag-dome-berl%C3%ADn.jpg?s=612x612&w=0&k=20&c=sOBybQPwdcFaxDvdMqT3DwVKuf0zvvi57chNnCOvk7Y="
+ },
+ "7b2a|Hamburgo|Iglesia de San Miguel": {
+  "imagen": "assets/img/atracciones/7b2a/hamburgo--iglesia-de-san-miguel.webp",
+  "archivoCommons": "Hamburg - Hauptkirche St. Michaelis (2).jpg",
+  "credito": {
+   "autor": "Fred Romero",
+   "licencia": "CC BY 2.0",
+   "fuente": null
+  },
+  "urlOriginal": "https://tripaim.com/blog/wp-content/uploads/2021/07/Lugares-turisticos-de-Hamburgo.jpg"
  },
  "7b2a|Múnich|Hofbräuhaus": {
   "imagen": "assets/img/atracciones/7b2a/munich--hofbrauhaus.webp",
@@ -2249,6 +2269,16 @@
   "archivoCommons": "Cementerio_de_la_Recoleta.jpg",
   "urlOriginal": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Cementerio_de_la_Recoleta.jpg/960px-Cementerio_de_la_Recoleta.jpg"
  },
+ "f09c|Buenos Aires|Floralis Genérica": {
+  "imagen": "assets/img/atracciones/f09c/buenos-aires--floralis-generica.webp",
+  "archivoCommons": "Floralis Genérica (27547134408).jpg",
+  "credito": {
+   "autor": "Deensel",
+   "licencia": "CC BY 2.0",
+   "fuente": null
+  },
+  "urlOriginal": "https://turismo.buenosaires.gob.ar/sites/turismo/files/field/image/floralis_generica_recoleta_dia_1200_1.jpg"
+ },
  "f09c|Buenos Aires|La Boca": {
   "imagen": "assets/img/atracciones/f09c/buenos-aires--la-boca.webp",
   "archivoCommons": "Caminito_in_2026.jpg",
@@ -2268,6 +2298,16 @@
   "imagen": "assets/img/atracciones/f09c/buenos-aires--teatro-colon.webp",
   "archivoCommons": "Fachada_del_Teatro_Colón_en_Buenos_Aires,_Argentina.jpg",
   "urlOriginal": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Fachada_del_Teatro_Col%C3%B3n_en_Buenos_Aires%2C_Argentina.jpg/960px-Fachada_del_Teatro_Col%C3%B3n_en_Buenos_Aires%2C_Argentina.jpg"
+ },
+ "f09c|Córdoba|Estadio Mario Alberto Kempes": {
+  "imagen": "assets/img/atracciones/f09c/cordoba--estadio-mario-alberto-kempes.webp",
+  "archivoCommons": "Vista aérea del Estadio Mario Alberto Kempes, Córdoba.jpg",
+  "credito": {
+   "autor": "Municipalidad de Córdoba",
+   "licencia": "CC BY 2.5 AR",
+   "fuente": null
+  },
+  "urlOriginal": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Vista_a%C3%A9rea_del_Estadio_Mario_Alberto_Kempes%2C_C%C3%B3rdoba.jpg?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled"
  },
  "f38f|Asjabad|Mezquita Ertugrul Gazi": {
   "imagen": "assets/img/atracciones/f38f/asjabad--mezquita-ertugrul-gazi.webp",

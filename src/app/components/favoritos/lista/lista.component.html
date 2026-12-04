@@ -33,7 +33,7 @@
           [arregloImagenes]="l.imagenes"
           [titulo]="tituloCiudad(l)"
           (click) ="accederCiudad(l.ciudad)"
-          (borrar)="eliminarDeLaLista(l.ciudad)"
+          (borrar)="ciudadAQuitar = l"
           role="button"
           tabindex="0"
           (keydown.enter)="abrirConTeclado($event, l.ciudad)"
@@ -46,3 +46,10 @@
 
   </div>
 </main>
+
+<app-pop-up-confirmar *ngIf="ciudadAQuitar"
+  [texto]="'favoritos.confirmarQuitarCiudad'"
+  [parametros]="{ nombre: tituloCiudad(ciudadAQuitar), lista: lista?.nombreLista }"
+  (confirmar)="confirmarQuitarCiudad()"
+  (cancelar)="ciudadAQuitar = null">
+</app-pop-up-confirmar>

@@ -1,21 +1,21 @@
-import { IdUsuarioService } from './../../../../core/service/id-usuario.service';
+import { IdUsuarioService } from '../../core/service/id-usuario.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, combineLatest, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
-import { Comentario } from '../../../../models/interface/pais.interface';
-import { ComentariosService } from '../../../../core/service/comentarios.service';
-import { ComentariosComponent } from '../../comentarios/comentarios.component';
-import { CiudadDataService } from '../../../../core/service/ciudad-data.service';
-import { PaisDataService } from '../../../../core/service/pais-data.service';
-import { FeedbackService } from '../../../../core/service/feedback.service';
-import { PopUpConfirmarComponent } from '../../../utils/pop-up-confirmar/pop-up-confirmar.component';
+import { Comentario } from '../../models/interface/pais.interface';
+import { ComentariosService } from '../../core/service/comentarios.service';
+import { ComentariosComponent } from './comentarios.component';
+import { CiudadDataService } from '../../core/service/ciudad-data.service';
+import { PaisDataService } from '../../core/service/pais-data.service';
+import { FeedbackService } from '../../core/service/feedback.service';
+import { PopUpConfirmarComponent } from '../utils/pop-up-confirmar/pop-up-confirmar.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import {validarComentario, COMENTARIO_MAX} from '../../../../core/utils/moderacion';
-import { IdiomaService } from '../../../../core/i18n/idioma.service';
-import { AutoajustarDirective } from '../../../utils/autoajustar/autoajustar.directive';
+import {validarComentario, COMENTARIO_MAX} from '../../core/utils/moderacion';
+import { IdiomaService } from '../../core/i18n/idioma.service';
+import { AutoajustarDirective } from '../utils/autoajustar/autoajustar.directive';
 @Component({
   selector: 'app-comentarios-list',
   standalone: true,

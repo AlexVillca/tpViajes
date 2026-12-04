@@ -1,8 +1,8 @@
-# tpViajes
+# deRuta
 
 Aplicación web de turismo desarrollada en Angular 17 que permite explorar países y ciudades, guardar destinos favoritos, planificar viajes día por día, comentar, jugar un minijuego de banderas y de fotos y consultar datos en vivo (clima, cotizaciones y datos de país) a través de APIs externas.
 
-Proyecto realizado como Trabajo Final Integrador (TFI) de la Tecnicatura Universitaria en Programación.
+Proyecto realizado como Trabajo Final Integrador (TFI) de la Tecnicatura Universitaria en Programación. La app se llama deRuta; el repositorio conserva el nombre con el que empezó el trabajo, tpViajes.
 
 ## Características
 
@@ -55,7 +55,7 @@ Calidad
 
 La app consume la API ya publicada del proyecto, así que **no hace falta instalar ni configurar ninguna base de datos**.
 
-Requisitos: Node 20.
+Requisitos: Node 22 (versión LTS). Node 20 dejó de tener soporte en abril de 2026.
 
 1. Clonar el repositorio.
 2. Instalar las dependencias:
@@ -72,6 +72,8 @@ Requisitos: Node 20.
 
 Se abre en el navegador (http://localhost:4200) y consume la API publicada en `https://api-deviaje.facuramallo.com.ar`. No hay que levantar base de datos ni backend local.
 
+Si el puerto 4200 está ocupado, Angular ofrece usar otro: la API acepta cualquier puerto de `localhost` y de `127.0.0.1`, así que la app funciona igual.
+
 Cuenta de prueba: usuario **admin**, contraseña **admin**.
 
 ## Panel de administración
@@ -87,25 +89,41 @@ Después de volver a iniciar sesión aparece "Administración" en el menú del u
 
 ## Testing
 
-El proyecto cuenta con pruebas unitarias de los servicios y componentes principales, realizadas con Jasmine y Karma. Para ejecutarlas:
+Front: pruebas unitarias de los servicios y componentes, con Jasmine y Karma.
 
 ```bash
-npm test
+npm test          # abre Chrome y vuelve a correr las pruebas con cada cambio
+npm run test:ci   # las corre una vez, sin abrir ventanas (es lo que usa el CI)
 ```
+
+Backend: pruebas de la API con el runner de Node. Usan una base en memoria, así que no hace falta MySQL.
+
+```bash
+npm run test:backend
+```
+
+Hay además pruebas de integración contra un MySQL de verdad (`npm run test:backend:mysql`); al principio de `db/test/mysql/integracion.test.js` está explicado qué variables necesitan.
 
 ## Estructura del proyecto
 
 ```
 src/app/
-  components/   Interfaz (paises, favoritos, comentarios, home, ...)
+  components/     Interfaz (países, favoritos, comentarios, viajes, mi mapa, panel de administración, ...)
   core/
-    auth/         login, registro y guard
-    interceptors/ interceptor de autenticación
-    service/      servicios de datos y de APIs externas
-  game/         minijuego de banderas
-  models/       interfaces (Pais, Ciudad, Usuario, ...)
+    auth/           login, registro, perfil y guards
+    i18n/           textos en español y en inglés
+    interceptors/   interceptor de autenticación
+    service/        servicios de datos y de APIs externas
+    utils/          manejo de errores HTTP y funciones comunes
+  game/           minijuegos de banderas y de fotos
+  models/         interfaces (Pais, Ciudad, Usuario, ...)
+  validators/     validadores de los formularios
 db/
-  server.js     backend / API (Express + MySQL + bcrypt + JWT)
+  server.js       backend / API (Express + MySQL + bcrypt + JWT)
+  esquema.js      cambios de estructura que el backend aplica al arrancar
+  moderacion.js   filtro de los comentarios (insultos, links, emails y spam)
+  hacer-admin.js  script para dar o quitar el rol admin
+  test/           pruebas del backend
 ```
 
 ## Tecnologías

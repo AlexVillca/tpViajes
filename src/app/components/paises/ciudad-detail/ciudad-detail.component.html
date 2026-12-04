@@ -1,7 +1,7 @@
   <main class="mx-auto mb-10 mt-24 w-[92%] max-w-[1000px] text-tinta sm:mb-12 sm:mt-28" [attr.aria-label]="'ciudad.detalle' | translate">
     <nav class="mb-6" [attr.aria-label]="'comun.migasDePan' | translate">
       <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-xs leading-relaxed text-tinta-suave sm:text-sm">
-        <li><a routerLink="/home" class="rounded font-medium text-marca-texto underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'comun.inicio' | translate }}</a></li>
+        <li><a routerLink="/" class="rounded font-medium text-marca-texto underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'comun.inicio' | translate }}</a></li>
         <li aria-hidden="true">›</li>
         <li><a routerLink="/paises" class="rounded font-medium text-marca-texto underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'comun.paises' | translate }}</a></li>
         <ng-container *ngIf="ciudad$ | async as ciudad">
@@ -32,7 +32,10 @@
         <app-valoracion-ciudad class="mb-4 block" [ciudad]="ciudad.nombre" [paisId]="(pais$ | async)?.id ?? ''"></app-valoracion-ciudad>
         <div class="relative space-y-4 rounded-2xl border border-solid border-superficie-linea bg-fondo/90 p-4 text-sm leading-relaxed text-tinta-suave sm:p-6 sm:text-base">
           <app-clima-ciudad [ciudad]="ciudad.nombre" [codigoPais]="(pais$ | async)?.codigo ?? null"></app-clima-ciudad>
-          <p class="m-0 break-words">{{ ciudad.infoWikipedia }}</p>
+          <p class="m-0 break-words" *ngIf="ciudad.infoWikipedia">
+            <a class="enlace inline-flex items-center gap-1" [href]="ciudad.infoWikipedia" target="_blank" rel="noopener noreferrer" aria-describedby="wikipedia-ayuda">{{ 'ciudad.wikipedia' | translate: { ciudad: (ciudad | dato:'nombre') } }}<i class="material-icons text-base" aria-hidden="true">open_in_new</i></a>
+            <span id="wikipedia-ayuda" class="sr-only">{{ 'ciudad.wikipediaAyuda' | translate }}</span>
+          </p>
           <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.actividades' | translate }}</strong> {{ ciudad | dato:'actividades' }}</p>
           <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.consejos' | translate }}</strong> {{ ciudad | dato:'consejos' }}</p>
           <p class="m-0 break-words"><strong class="font-semibold text-tinta">{{ 'ciudad.comentarios' | translate }}</strong> {{ ciudad | dato:'comentarios' }}</p>

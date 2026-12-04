@@ -28,3 +28,27 @@ describe('moderacion - trucos para esquivar el filtro', () => {
       .forEach(t => expect(resultado(t)).toBe(t));
   });
 });
+
+// Los mismos casos que en el backend (db/test/moderacion.test.js): el front avisa antes de enviar y el servidor
+// vuelve a revisar, así que las dos listas tienen que coincidir.
+describe('moderacion - insultos de uso común en Argentina', () => {
+  it('censura los que antes se publicaban tal cual', () => {
+    expect(resultado('sos un boludo')).toBe('sos un ****');
+    expect(resultado('qué boludazo, sos un garca')).toBe('qué ****, sos un ****');
+    expect(resultado('tarado, forrazo y soreta')).toBe('****, **** y ****');
+    expect(resultado('B0LUD0')).toBe('****');
+    expect(resultado('b o l u d o')).toBe('****');
+    expect(resultado('sos un mogólico')).toBe('sos un ****');
+    expect(resultado('conchatumadre')).toBe('****');
+  });
+  it('"concha" se censura solo como insulto, no cuando es una concha de verdad', () => {
+    expect(resultado('la concha de tu madre')).toBe('la **** de tu madre');
+    expect(resultado('la concha de la lora')).toBe('la **** de la lora');
+    ['Junté conchas y caracoles en la playa', 'La Concha Acústica de Mar del Plata está buenísima', 'Probamos el vino Concha y Toro']
+      .forEach(t => expect(resultado(t)).toBe(t));
+  });
+  it('no toca palabras normales que contienen alguno de esos insultos', () => {
+    ['Fui al cine a ver una película', 'La ortografía del cartel estaba mal', 'Comimos en lo de García', 'Fui a Tarragona en tren']
+      .forEach(t => expect(resultado(t)).toBe(t));
+  });
+});

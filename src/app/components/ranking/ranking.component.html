@@ -9,7 +9,7 @@
     <ng-container *ngIf="!cargando && !error">
       <div *ngIf="ranking.length === 0" class="flex flex-col items-center gap-3 py-6 text-center">
         <p class="m-0 text-sm text-tinta-suave">{{ 'ranking.vacio' | translate }}</p>
-        <a routerLink="/Juego" class="rounded-xl bg-marca px-4 py-2 text-sm font-semibold text-white no-underline transition-colors hover:bg-marca-oscuro focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'ranking.jugar' | translate }}</a>
+        <a routerLink="/juego" class="rounded-xl bg-marca px-4 py-2 text-sm font-semibold text-white no-underline transition-colors hover:bg-marca-oscuro focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'ranking.jugar' | translate }}</a>
       </div>
 
       <ol *ngIf="ranking.length > 0" class="m-0 flex list-none flex-col gap-2 p-0">

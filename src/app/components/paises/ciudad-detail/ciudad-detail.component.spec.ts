@@ -7,6 +7,7 @@ import { CiudadDataService } from '../../../core/service/ciudad-data.service';
 import { PaisDataService } from '../../../core/service/pais-data.service';
 import { IdUsuarioService } from '../../../core/service/id-usuario.service';
 import { PaisesService } from '../../../core/service/paises.service';
+import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
 
 describe('CiudadDetailComponent - regreso contextual', () => {
   let pais: BehaviorSubject<Pais | null>;
@@ -20,6 +21,7 @@ describe('CiudadDetailComponent - regreso contextual', () => {
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     const ciudades = { ciudad$: ciudad } as unknown as CiudadDataService;
     TestBed.configureTestingModule({ providers: [
+      proveerTraducciones(),
       { provide: PaisDataService, useValue: { pais$: pais } },
       { provide: CiudadDataService, useValue: ciudades },
       { provide: IdUsuarioService, useValue: { id$: of(null) } },

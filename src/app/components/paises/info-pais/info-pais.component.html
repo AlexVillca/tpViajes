@@ -2,7 +2,9 @@
   <h2 id="datos-pais-title" class="m-0 mb-5 flex flex-wrap items-center gap-2 text-lg font-bold text-tinta sm:text-xl">{{ 'infoPais.titulo' | translate }} <small class="text-xs font-normal text-tinta-suave">{{ 'infoPais.fuente' | translate }}</small></h2>
 
   <p class="m-0 text-sm text-tinta-suave motion-safe:animate-pulse" *ngIf="cargando" role="status" aria-live="polite">{{ 'infoPais.cargando' | translate }}</p>
-  <p class="m-0 rounded-xl border border-solid border-peligro-borde bg-peligro-fondo p-4 text-sm leading-relaxed text-peligro-oscuro" *ngIf="error && !cargando" role="alert">{{ error | translate }}</p>
+  <!-- Sin datos verificados por ahora (falta la clave en el servidor o REST Countries no respondió): aviso tranquilo, no un error. -->
+  <p class="m-0 rounded-xl border border-solid border-superficie-resalte bg-superficie-clara p-4 text-sm leading-relaxed text-tinta-suave" *ngIf="error === 'infoPais.noDisponible' && !cargando" role="status">{{ error | translate }}</p>
+  <p class="m-0 rounded-xl border border-solid border-peligro-borde bg-peligro-fondo p-4 text-sm leading-relaxed text-peligro-oscuro" *ngIf="error && error !== 'infoPais.noDisponible' && !cargando" role="alert">{{ error | translate }}</p>
 
   <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-solid border-superficie-resalte bg-superficie-clara px-4 py-3" *ngIf="info && !cargando && !error && horaLocal" role="region" [attr.aria-label]="ciudadDeLaHora ? ('infoPais.horaEn' | translate: { ciudad: ciudadDeLaHora }) : ('infoPais.horaLocal' | translate)">
     <span class="text-xs font-semibold uppercase tracking-wide text-tinta-suave">{{ ciudadDeLaHora ? ('infoPais.horaEn' | translate: { ciudad: ciudadDeLaHora }) : ('infoPais.horaLocal' | translate) }}</span>

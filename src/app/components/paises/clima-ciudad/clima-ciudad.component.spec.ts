@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ClimaCiudadComponent } from './clima-ciudad.component';
 import { ClimaActual, ClimaService } from '../../../core/service/clima.service';
 import { proveerTraducciones } from '../../../core/i18n/traducciones.providers';
@@ -29,5 +29,23 @@ describe('ClimaCiudadComponent - cambio de ciudad', () => {
     tardio.next(clima('Córdoba'));
     expect(fixture.componentInstance.clima?.ciudad).toBe('Rosario');
     fixture.destroy();
+  });
+
+  it('si el clima no se puede consultar, avisa con un mensaje en lugar de quedar cargando', () => {
+    const servicio = jasmine.createSpyObj('ClimaService', ['getClima']);
+    servicio.getClima.and.returnValue(throwError(() => new Error('mensajes.sinConexion')));
+    TestBed.configureTestingModule({
+      imports: [ClimaCiudadComponent],
+      providers: [proveerTraducciones(), { provide: ClimaService, useValue: servicio }]
+    });
+    const fixture = TestBed.createComponent(ClimaCiudadComponent);
+    fixture.componentRef.setInput('ciudad', 'Córdoba');
+    fixture.componentRef.setInput('codigoPais', 'AR');
+    fixture.detectChanges();
+
+    const aviso: HTMLElement | null = fixture.nativeElement.querySelector('[role="alert"]');
+    expect(aviso).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull();
+    expect(fixture.componentInstance.clima).toBeFalsy();
   });
 });

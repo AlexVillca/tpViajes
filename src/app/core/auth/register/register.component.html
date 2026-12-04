@@ -41,7 +41,7 @@
         <div *ngIf="serverError" class="mensaje-error" role="alert">{{ serverError | translate }}</div>
 
         <button type="submit" class="btn btn-primario w-full" [disabled]="enviando">{{ 'registro.enviar' | translate }}</button>
-        <p class="m-0 text-center text-sm text-tinta-suave">{{ 'registro.conCuenta' | translate }} <a class="enlace" routerLink="/login">{{ 'registro.iniciaSesion' | translate }}</a></p>
+        <p class="m-0 text-center text-sm text-tinta-suave">{{ 'registro.conCuenta' | translate }} <a class="enlace" routerLink="/ingresar">{{ 'registro.iniciaSesion' | translate }}</a></p>
       </form>
     }@else{
       <div class="flex min-h-[200px] items-center justify-center rounded-2xl border border-solid border-superficie-resalte bg-superficie-clara" role="status" aria-live="polite">

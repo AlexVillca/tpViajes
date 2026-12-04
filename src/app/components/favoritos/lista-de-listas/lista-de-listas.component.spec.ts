@@ -54,7 +54,7 @@ describe('ListaDeListasComponent - video decorativo', () => {
     expect(fixture.nativeElement.querySelector('video')).toBeNull();
     const card: HTMLElement = fixture.nativeElement.querySelector('app-card');
     card.click();
-    expect(router.navigate).toHaveBeenCalledWith(['/listaCiudadesComp', 'viaje']);
+    expect(router.navigate).toHaveBeenCalledWith(['/favoritos', 'viaje']);
     card.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     expect(router.navigate).toHaveBeenCalledTimes(2);
   });

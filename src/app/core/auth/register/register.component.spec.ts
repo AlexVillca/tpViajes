@@ -47,6 +47,6 @@ describe('RegisterComponent - doble clic', () => {
     fixture.detectChanges();
 
     expect(boton(el).disabled).toBeFalse();
-    expect(el.textContent).toContain('Correo electrónico en uso, intente con otro');
+    expect(el.textContent).toContain('Ese correo electrónico ya está en uso. Probá con otro');
   });
 });

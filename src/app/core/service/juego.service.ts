@@ -57,9 +57,12 @@ export class JuegoService {
 
   responder(partidaId: string, paisId: string): Observable<ResultadoRespuesta> {
     return this.http.post<ResultadoRespuesta>(`${this.base}/${encodeURIComponent(partidaId)}/respuestas`, { paisId }).pipe(
-      catchError((error: HttpErrorResponse) => error.status === 404
-        ? throwError(() => new Error('mensajes.juegoPartidaVencida'))
-        : buildHttpError(error, 'mensajes.juegoRespuesta'))
+      catchError((error: HttpErrorResponse) => {
+        if (error.status === 404) return throwError(() => new Error('mensajes.juegoPartidaVencida'));
+        // 429: contestó antes de que se pudiera ver la bandera (el servidor frena así a los programas que juegan solos).
+        if (error.status === 429) return throwError(() => new Error('mensajes.juegoMuyRapido'));
+        return buildHttpError(error, 'mensajes.juegoRespuesta');
+      })
     );
   }
 }

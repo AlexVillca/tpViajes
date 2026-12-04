@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { emailComoElServidor } from '../../../validators/credenciales.validator';
 import { FeedbackService } from '../../../core/service/feedback.service';
 import { ContactoService } from '../../../core/service/contacto.service';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -24,7 +25,7 @@ export class ContactUsComponent {
 
   formulario = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(3)]],
-    email: ['', [Validators.required, Validators.email]],
+    email: ['', [Validators.required, emailComoElServidor]],
     message: ['', [Validators.required, Validators.minLength(10)]]
   });
 

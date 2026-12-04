@@ -30,8 +30,12 @@ const PALABRAS = new Set([
   // Español: más insultos y groserías
   'sorete', 'pajero', 'pajera', 'conchudo', 'conchuda', 'culiado', 'culiao', 'conchetumare',
   'ctm', 'lpm', 'lcdtm', 'capullo', 'cojones', 'coño', 'gonorrea', 'chupapija',
+  // Español: insultos de uso común en Argentina
+  'boludo', 'boluda', 'boludazo', 'boludaza', 'boludito', 'boludita', 'forrazo', 'forrito', 'forrita',
+  'garca', 'soreta', 'choto', 'chota', 'culo', 'orto', 'cornudo', 'cornuda', 'tarado', 'tarada',
+  'culeado', 'culeada', 'culiada', 'cagona', 'trola', 'conchatumadre', 'conchadetumadre', 'conchesumadre',
   // Español: insultos discriminatorios
-  'maricon', 'marica', 'sudaca', 'trolo', 'mongolico', 'mongolica', 'subnormal',
+  'maricon', 'marica', 'sudaca', 'trolo', 'mongolico', 'mongolica', 'mogolico', 'mogolica', 'subnormal',
   // Inglés
   'fuck', 'fucker', 'fucking', 'fucked', 'motherfucker', 'shit', 'shitty', 'bullshit',
   'bitch', 'bitches', 'asshole', 'bastard', 'cunt', 'slut', 'whore', 'dickhead',
@@ -55,7 +59,11 @@ const HOMOGLIFOS: Record<string, string> = {
 };
 
 // Insultos tan largos y específicos que se censuran aunque vengan pegados a otras palabras ("tehijueputa").
-const FRAGMENTOS_GRAVES = ['hijueputa', 'hijoputa', 'hijodeputa', 'motherfucker', 'conchetumare', 'cocksucker', 'chupapija'];
+const FRAGMENTOS_GRAVES = ['hijueputa', 'hijoputa', 'hijodeputa', 'motherfucker', 'conchetumare', 'conchatumadre', 'conchadetumadre', 'cocksucker', 'chupapija'];
+
+// "Concha" sola no se censura: también es un lugar (la playa de La Concha, en San Sebastián). Se censura cuando
+// forma el insulto: "la concha de tu madre", "concha de su hermana", "la concha tuya", "la concha de la lora".
+const CONCHA_INSULTO = /\bconcha(?=\s+(?:(?:de|e)\s+(?:tu|tus|su|sus|mi)\b|tuya\b|de\s+la\s+(?:lora|madre|puta|vaca)\b))/giu;
 
 // Una "palabra" es una secuencia de letras, números, @ o $
 const PALABRA = /[\p{L}\p{N}\p{M}@$]+/gu;
@@ -151,7 +159,7 @@ function censurarLetrasSueltas(texto: string): string {
 const PALABRAS_UNIDAS = /[\p{L}\p{N}@$]+(?:[_*.\-][\p{L}\p{N}@$]+)+/gu;
 
 export function censurar(texto: string): string {
-  const sinSueltas = censurarLetrasSueltas(texto);
+  const sinSueltas = censurarLetrasSueltas(texto).replace(CONCHA_INSULTO, '****');
   
   // Palabras partidas con un solo símbolo ("pu_ta", "pu.ta", "f*ck"): se juntan y se comparan.
   const unidas = sinSueltas.replace(PALABRAS_UNIDAS, (tramo: string) => (esOfensiva(tramo.replace(/[_*.\-]/g, '')) ? '****' : tramo));

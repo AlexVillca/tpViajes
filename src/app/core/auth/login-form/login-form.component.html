@@ -2,6 +2,7 @@
   <div class="panel">
     <form [formGroup]="formulario" (ngSubmit)="loguearse()" class="space-y-5">
       <h1 id="login-titulo" class="m-0 mb-6 text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{{ 'login.titulo' | translate }}</h1>
+      <p *ngIf="sesionVencida" class="m-0 rounded-xl border border-solid border-superficie-resalte bg-superficie-clara p-3 text-sm text-tinta" role="status">{{ 'login.sesionVencida' | translate }}</p>
 
       <div class="space-y-2">
         <label class="etiqueta" for="login-usuario">{{ 'login.usuario' | translate }}</label>
@@ -27,7 +28,7 @@
       <div *ngIf="serverError" class="mensaje-error" role="alert">{{ serverError | translate }}</div>
 
       <button type="submit" class="btn btn-primario w-full">{{ 'login.entrar' | translate }}</button>
-      <p class="m-0 text-center text-sm text-tinta-suave">{{ 'login.sinCuenta' | translate }} <a class="enlace" routerLink="/register">{{ 'login.registrate' | translate }}</a></p>
+      <p class="m-0 text-center text-sm text-tinta-suave">{{ 'login.sinCuenta' | translate }} <a class="enlace" routerLink="/registro">{{ 'login.registrate' | translate }}</a></p>
     </form>
   </div>
 </main>

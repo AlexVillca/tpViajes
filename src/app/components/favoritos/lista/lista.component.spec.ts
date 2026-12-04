@@ -62,6 +62,39 @@ describe('ListaComponent - una lista de favoritos', () => {
     expect(textos).not.toContain('Volver');
   });
 
+  it('quitar una ciudad pide confirmación y dice cuál es; cancelar no cambia nada', () => {
+    const borrar: HTMLButtonElement = tarjeta().querySelector('button')!;
+    expect(borrar.getAttribute('aria-label')).toBe('Quitar Córdoba de la lista');
+
+    borrar.click();
+    fixture.detectChanges();
+    const dialogo: HTMLElement = fixture.nativeElement.querySelector('[role="alertdialog"]');
+    expect(dialogo?.textContent).toContain('¿Querés quitar Córdoba de la lista Verano?');
+
+    const cancelar = Array.from<HTMLButtonElement>(dialogo.querySelectorAll('button')).find(b => b.textContent?.includes('Cancelar'))!;
+    cancelar.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('app-card').length).toBe(1);
+    expect(usuarios.obtenerListasFav).not.toHaveBeenCalled();
+  });
+
+  it('al confirmar, la ciudad sale de la lista y se guarda', () => {
+    usuarios.obtenerListasFav.and.returnValue(of([{ idLista: 'l1', nombreLista: 'Verano', listaCiudades: [{ codigoPais: 'AR', nombre: 'Córdoba' }] }]));
+    usuarios.actualizarListasFavoritos.and.callFake((_id, listas) => of(listas));
+    tarjeta().querySelector('button')!.click();
+    fixture.detectChanges();
+
+    const dialogo: HTMLElement = fixture.nativeElement.querySelector('[role="alertdialog"]');
+    Array.from<HTMLButtonElement>(dialogo.querySelectorAll('button')).find(b => b.textContent?.includes('Confirmar'))!.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('app-card').length).toBe(0);
+    expect(usuarios.actualizarListasFavoritos).toHaveBeenCalledTimes(1);
+    const [, listas] = usuarios.actualizarListasFavoritos.calls.mostRecent().args;
+    expect(listas[0].listaCiudades).toEqual([]);
+  });
+
   it('deja de escuchar la sesión de la lista anterior y de todas al salir', () => {
     parametros$.next(convertToParamMap({ idLista: 'l2' }));
     expect(usuarios.obtenerListaFav.calls.allArgs()).toEqual([['cuenta-1', 'l1'], ['cuenta-1', 'l2']]);

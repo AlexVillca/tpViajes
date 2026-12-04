@@ -20,6 +20,7 @@
               "zone.js"
             ],
             "tsConfig": "tsconfig.app.json",
+            "allowedCommonJsDependencies": ["leaflet"],
             "assets": [
               "src/favicon.ico",
               "src/assets",
@@ -96,7 +97,8 @@
             "tsConfig": "tsconfig.spec.json",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              { "glob": "*.png", "input": "node_modules/leaflet/dist/images", "output": "assets/leaflet" }
             ],
             "styles": [
               "src/styles.css"

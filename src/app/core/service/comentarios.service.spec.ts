@@ -31,10 +31,31 @@ describe('ComentariosService - reportar', () => {
     expect(mensaje).toBe('comentarios.yaReportado');
   });
 
-  it('con otro error muestra que no se pudo reportar', () => {
+  describe('con un 400', () => {
+    const idioma = document.documentElement.lang;
+    afterEach(() => (document.documentElement.lang = idioma));
+
+    it('con la interfaz en español muestra el motivo que manda el servidor', () => {
+      document.documentElement.lang = 'es';
+      let mensaje = '';
+      service.reportarComentario('c1').subscribe({ error: (e: Error) => (mensaje = e.message) });
+      http.expectOne(url).flush({ error: 'No podés reportar tu propio comentario.' }, { status: 400, statusText: 'Bad Request' });
+      expect(mensaje).toBe('No podés reportar tu propio comentario.');
+    });
+
+    it('con la interfaz en inglés muestra que no se pudo reportar (el texto del servidor está en español)', () => {
+      document.documentElement.lang = 'en';
+      let mensaje = '';
+      service.reportarComentario('c1').subscribe({ error: (e: Error) => (mensaje = e.message) });
+      http.expectOne(url).flush({ error: 'No podés reportar tu propio comentario.' }, { status: 400, statusText: 'Bad Request' });
+      expect(mensaje).toBe('comentarios.errorReportar');
+    });
+  });
+
+  it('con otro error sin explicación muestra que no se pudo reportar', () => {
     let mensaje = '';
     service.reportarComentario('c1').subscribe({ error: (e: Error) => (mensaje = e.message) });
-    http.expectOne(url).flush({ error: 'No podés reportar tu propio comentario.' }, { status: 400, statusText: 'Bad Request' });
+    http.expectOne(url).flush(null, { status: 403, statusText: 'Forbidden' });
     expect(mensaje).toBe('comentarios.errorReportar');
   });
 });

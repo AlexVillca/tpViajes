@@ -49,7 +49,7 @@ describe('ValoracionCiudadComponent', () => {
   it('sin sesión invita a iniciar sesión y no muestra el selector', () => {
     const fixture = crear();
     expect(fixture.nativeElement.querySelector('input[type="radio"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/ingresar"]')).not.toBeNull();
   });
 
   it('con sesión crea la valoración y actualiza el promedio', () => {

@@ -28,13 +28,13 @@ describe('FichaUserComponent - cuenta', () => {
     expect(element.textContent).toContain('Viajera');
     expect(element.textContent).toContain('viajera@example.test');
     expect(element.querySelector('a[href="/favoritos"]')).not.toBeNull();
-    expect(element.querySelector('a[href="/updateP"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/perfil/contrasena"]')).not.toBeNull();
     expect(element.querySelector('input')).toBeNull();
     session.next(null);
     fixture.detectChanges();
     expect(element.textContent).not.toContain('viajera@example.test');
     expect(element.querySelector('a[href="/favoritos"]')).toBeNull();
-    expect(element.querySelector('a[href="/login?returnUrl=%2FfichaUser"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/ingresar?returnUrl=%2Fperfil"]')).not.toBeNull();
   });
 
   it('no inventa datos para sesiones antiguas', () => {
@@ -79,10 +79,10 @@ describe('FichaUserComponent - cuenta', () => {
   });
 
   it('conserva el guard: permite sesión y redirige al login con returnUrl sin sesión', () => {
-    const check = () => TestBed.runInInjectionContext(() => authGuard({} as never, { url: '/fichaUser' } as never));
+    const check = () => TestBed.runInInjectionContext(() => authGuard({} as never, { url: '/perfil' } as never));
     const router = TestBed.inject(Router);
     expect(router.serializeUrl(check() as ReturnType<Router['parseUrl']>))
-      .toBe('/login?returnUrl=%2FfichaUser');
+      .toBe('/ingresar?returnUrl=%2Fperfil');
     session.next({ id: 'cuenta', username: 'Viajera', email: 'viajera@example.test' });
     expect(check()).toBeTrue();
   });

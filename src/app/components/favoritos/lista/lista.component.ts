@@ -16,15 +16,17 @@ import { ImagenesCiudad } from '../../../models/interface/imagenesLista.interfac
 import { CardComponent } from '../../utils/card/card.component';
 import { FormsModule } from '@angular/forms';
 import { FeedbackService } from '../../../core/service/feedback.service';
+import { TituloPaginaService } from '../../../core/service/titulo-pagina.service';
 
 import { TituloListaComponent } from './titulo-lista/titulo-lista.component';
+import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-confirmar.component';
 import { IdiomaService } from '../../../core/i18n/idioma.service';
 import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-lista',
   standalone: true,
-  imports: [CommonModule,CardComponent, FormsModule,TituloListaComponent, TranslatePipe, RouterLink],
+  imports: [CommonModule,CardComponent, FormsModule,TituloListaComponent, TranslatePipe, RouterLink, PopUpConfirmarComponent],
   templateUrl: './lista.component.html'
 })
 export class ListaComponent implements OnInit,OnDestroy{
@@ -38,6 +40,7 @@ export class ListaComponent implements OnInit,OnDestroy{
   paisesService = inject(PaisesService);
   locationService = inject(Location);
   feedback = inject(FeedbackService);
+  private titulo = inject(TituloPaginaService);
   private destroyRef = inject(DestroyRef);
 
   lista:ListaFav | undefined;
@@ -54,6 +57,7 @@ export class ListaComponent implements OnInit,OnDestroy{
     if(this.lista == null) return;
     const tituloAnterior = this.lista.nombreLista;
     this.lista.nombreLista = titulo;
+    this.ponerTituloDePestania();
 
     this.usuariosService.actualizarListaFavoritos(this.idUsuario,this.lista).subscribe(
       {
@@ -63,12 +67,18 @@ export class ListaComponent implements OnInit,OnDestroy{
         error:(error)=>{
           if (this.lista) {
             this.lista.nombreLista = tituloAnterior;
+            this.ponerTituloDePestania();
           }
           this.feedback.error(error.message);
         }
       }
     )
 
+  }
+
+  /** La pestaña lleva el nombre de la lista. */
+  private ponerTituloDePestania(): void {
+    this.titulo.establecer(this.activatedRoute, () => this.lista?.nombreLista ?? '');
   }
 
   ngOnInit(): void {
@@ -93,6 +103,7 @@ export class ListaComponent implements OnInit,OnDestroy{
                 next:(listaObtenida)=>{
                   if(listaObtenida != undefined){
                     this.lista = listaObtenida;
+                    this.ponerTituloDePestania();
 
                     this.paisesService.getPaises().subscribe(
                       {
@@ -234,6 +245,15 @@ export class ListaComponent implements OnInit,OnDestroy{
         }
       }
     )
+  }
+
+  /** Ciudad que se pidió quitar: antes de sacarla de la lista se pide confirmación (antes se iba con un clic). */
+  ciudadAQuitar: ImagenesCiudad | null = null;
+
+  confirmarQuitarCiudad(): void {
+    const item = this.ciudadAQuitar;
+    this.ciudadAQuitar = null;
+    if (item) this.eliminarDeLaLista(item.ciudad);
   }
 
   eliminarDeLaLista(ciudadEliminar:CiudadEnLista){

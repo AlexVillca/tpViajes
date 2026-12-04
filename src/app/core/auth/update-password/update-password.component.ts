@@ -1,4 +1,4 @@
-import { usuarioSinTrucos, contrasenaNoTrivial } from '../../../validators/credenciales.validator';
+import { contrasenaNoTrivial, contrasenaHasta72Bytes } from '../../../validators/credenciales.validator';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -28,7 +28,7 @@ export class UpdatePasswordComponent implements OnInit {
 
   formularioUpdate: FormGroup = this.fb.nonNullable.group({
     currentPassword: ['', [Validators.required]],
-    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(20), contrasenaNoTrivial]],
+    password: ['', [Validators.required, Validators.minLength(8), contrasenaHasta72Bytes, contrasenaNoTrivial]],
     confirmPassword: ['', [Validators.required]]
   });
 
@@ -65,7 +65,7 @@ export class UpdatePasswordComponent implements OnInit {
       next: () => {
         this.successMessage = 'mensajes.contrasenaActualizada';
         setTimeout(() => {
-          this.router.navigateByUrl('home');
+          this.router.navigateByUrl('/');
         }, 1500);
       },
       error: (e) => {
@@ -75,6 +75,6 @@ export class UpdatePasswordComponent implements OnInit {
   }
 
   volver(): void {
-    this.router.navigateByUrl('/fichaUser');
+    this.router.navigateByUrl('/perfil');
   }
 }

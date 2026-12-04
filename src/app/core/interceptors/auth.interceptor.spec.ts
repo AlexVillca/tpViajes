@@ -10,11 +10,11 @@ describe('authInterceptor', () => {
   let http: HttpClient;
   let httpMock: HttpTestingController;
   let idUs: IdUsuarioService;
-  let router: { navigate: jasmine.Spy };
+  let router: { navigate: jasmine.Spy; url: string };
 
   beforeEach(() => {
     localStorage.clear();
-    router = { navigate: jasmine.createSpy('navigate') };
+    router = { navigate: jasmine.createSpy('navigate'), url: '/ciudad/ar/C%C3%B3rdoba' };
 
     TestBed.configureTestingModule({
       providers: [
@@ -52,7 +52,7 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
-  it('ante un 401 limpia la sesión y redirige a /login', () => {
+  it('ante un 401 limpia la sesión y va al login con el aviso de sesión vencida y la página donde estaba', () => {
     http.get(`${environment.apiBaseUrl}/usuarios/1`).subscribe({ error: () => {} });
 
     httpMock
@@ -60,7 +60,27 @@ describe('authInterceptor', () => {
       .flush('no', { status: 401, statusText: 'Unauthorized' });
 
     expect(idUs.isLoggedIn).toBeFalse();
-    expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/ingresar'], {
+      queryParams: { motivo: 'sesion-vencida', returnUrl: '/ciudad/ar/C%C3%B3rdoba' }
+    });
+  });
+
+  it('si varios pedidos dan 401 a la vez, va al login una sola vez', () => {
+    http.get(`${environment.apiBaseUrl}/usuarios/1`).subscribe({ error: () => {} });
+    http.get(`${environment.apiBaseUrl}/viajes`).subscribe({ error: () => {} });
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/usuarios/1`).flush('no', { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne(`${environment.apiBaseUrl}/viajes`).flush('no', { status: 401, statusText: 'Unauthorized' });
+
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('si ya estaba en el login, no se pone a sí mismo como página de vuelta', () => {
+    router.url = '/ingresar?returnUrl=%2Ffavoritos';
+    http.get(`${environment.apiBaseUrl}/usuarios/1`).subscribe({ error: () => {} });
+    httpMock.expectOne(`${environment.apiBaseUrl}/usuarios/1`).flush('no', { status: 401, statusText: 'Unauthorized' });
+
+    expect(router.navigate).toHaveBeenCalledOnceWith(['/ingresar'], { queryParams: { motivo: 'sesion-vencida' } });
   });
 
   it('un 403 (sin permiso) no cierra la sesión', () => {

@@ -14,4 +14,16 @@ describe('TarjetaAtraccionComponent', () => {
     for (const esperado of ['Coliseo', 'Anfiteatro.', 'Monumento', 'Piazza']) expect(texto).toContain(esperado);
     expect(fixture.nativeElement.querySelector('img')).not.toBeNull();
   });
+
+  it('sin dirección no muestra "Ubicación:" vacío, y la valoración usa la coma decimal en español', () => {
+    TestBed.configureTestingModule({ imports: [TarjetaAtraccionComponent], providers: [proveerTraducciones()] });
+    const fixture = TestBed.createComponent(TarjetaAtraccionComponent);
+    fixture.componentRef.setInput('atraccion', { nombre: 'Coliseo', tipo: 'Monumento', descripcion: 'Anfiteatro.', imagen: '', valoracion: 4.6, ubicacion: { direccion: '  ', latitud: 1, longitud: 1 } });
+    fixture.componentRef.setInput('indice', 0);
+    fixture.detectChanges();
+    const texto = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(texto).not.toContain('Ubicación');
+    expect(texto).toContain('4,6');
+    expect(texto).not.toContain('4.6');
+  });
 });
