@@ -1,15 +1,16 @@
-<div class="mb-4 flex flex-wrap items-center gap-3">
+<!-- Filtro y contador sobre un panel: sueltos sobre el video de cielo no llegaban al contraste mínimo. -->
+<div class="panel m-0 mb-4 flex flex-wrap items-center gap-3 px-4 py-3">
   <label class="sr-only" for="filtro-comentarios">{{ 'admin.comentarios.filtrar' | translate }}</label>
   <input id="filtro-comentarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" (ngModelChange)="busqueda.next($event)" [placeholder]="'admin.comentarios.filtrar' | translate" />
   <span class="text-sm tabular-nums text-tinta-suave" aria-live="polite">{{ (hayMas ? 'admin.mostrando' : 'admin.comentarios.cantidad') | translate: { n: comentarios.length } }}</span>
 </div>
 
 @if (cargando) {
-  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+  <p class="estado" role="status">{{ 'admin.cargando' | translate }}</p>
 } @else if (error) {
-  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+  <p class="aviso-error" role="alert">{{ error | translate }}</p>
 } @else if (!comentarios.length) {
-  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.comentarios.vacio' | translate }}</p>
+  <p class="estado" role="status">{{ 'admin.comentarios.vacio' | translate }}</p>
 } @else {
   <ul class="m-0 list-none space-y-3 p-0">
     @for (c of comentarios; track c.id) {

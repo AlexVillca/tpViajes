@@ -1,7 +1,7 @@
 @if (cargando) {
-  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+  <p class="estado" role="status">{{ 'admin.cargando' | translate }}</p>
 } @else if (error) {
-  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+  <p class="aviso-error" role="alert">{{ error | translate }}</p>
 } @else {
   <!-- Revisión de imágenes de todo el catálogo -->
   <div class="panel m-0 mb-5 flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

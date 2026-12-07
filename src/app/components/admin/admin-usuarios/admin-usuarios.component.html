@@ -1,19 +1,21 @@
-<p class="m-0 mb-4 text-sm text-tinta-suave">{{ 'admin.usuarios.ayuda' | translate }}</p>
-
-<div class="mb-4 flex flex-wrap items-center gap-3">
-  <label class="sr-only" for="filtro-usuarios">{{ 'admin.usuarios.filtrar' | translate }}</label>
-  <input id="filtro-usuarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" (ngModelChange)="busqueda.next($event)" [placeholder]="'admin.usuarios.filtrar' | translate" />
-  <span class="text-sm tabular-nums text-tinta-suave" aria-live="polite">
-    {{ (hayMas ? 'admin.mostrando' : 'admin.usuarios.cantidad') | translate: { n: usuarios.length } }}@if (frenados) { · {{ 'admin.usuarios.frenados' | translate: { n: frenados } }}}
-  </span>
+<!-- Ayuda, filtro y contador sobre un panel: sueltos sobre el video de cielo no llegaban al contraste mínimo. -->
+<div class="panel m-0 mb-4 space-y-3 px-4 py-3">
+  <p class="m-0 text-sm text-tinta-suave">{{ 'admin.usuarios.ayuda' | translate }}</p>
+  <div class="flex flex-wrap items-center gap-3">
+    <label class="sr-only" for="filtro-usuarios">{{ 'admin.usuarios.filtrar' | translate }}</label>
+    <input id="filtro-usuarios" type="search" class="campo max-w-md flex-1" [(ngModel)]="filtro" (ngModelChange)="busqueda.next($event)" [placeholder]="'admin.usuarios.filtrar' | translate" />
+    <span class="text-sm tabular-nums text-tinta-suave" aria-live="polite">
+      {{ (hayMas ? 'admin.mostrando' : 'admin.usuarios.cantidad') | translate: { n: usuarios.length } }}@if (frenados) { · {{ 'admin.usuarios.frenados' | translate: { n: frenados } }}}
+    </span>
+  </div>
 </div>
 
 @if (cargando) {
-  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.cargando' | translate }}</p>
+  <p class="estado" role="status">{{ 'admin.cargando' | translate }}</p>
 } @else if (error) {
-  <p class="m-0 text-sm text-peligro" role="alert">{{ error | translate }}</p>
+  <p class="aviso-error" role="alert">{{ error | translate }}</p>
 } @else if (!usuarios.length) {
-  <p class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'admin.usuarios.vacio' | translate }}</p>
+  <p class="estado" role="status">{{ 'admin.usuarios.vacio' | translate }}</p>
 } @else {
   <div class="overflow-x-auto rounded-2xl border border-solid border-superficie-linea bg-fondo/80">
     <table class="w-full border-collapse text-left text-sm">

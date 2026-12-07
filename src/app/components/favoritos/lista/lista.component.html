@@ -1,7 +1,8 @@
 <main class="mx-auto mb-10 mt-24 w-[92%] max-w-[1000px] space-y-6 text-tinta sm:mb-12 sm:mt-28">
 
-  <!-- Fila superior: vuelve siempre a "Mis listas" (no al paso anterior del historial) -->
-  <a routerLink="/favoritos" class="enlace inline-flex items-center gap-1 text-sm font-semibold"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'favoritos.misListas' | translate }}</a>
+  <!-- Fila superior: vuelve siempre a "Mis listas" (no al paso anterior del historial). Va sobre una pastilla clara:
+       sobre el video de cielo no llegaba al contraste mínimo. -->
+  <a routerLink="/favoritos" class="enlace inline-flex items-center gap-1 rounded-xl bg-fondo/90 px-3 py-1.5 text-sm font-semibold shadow-sm"><i class="material-icons text-lg" aria-hidden="true">arrow_back</i>{{ 'favoritos.misListas' | translate }}</a>
 
   <app-titulo-lista
     class="block"

@@ -1,10 +1,11 @@
 <main class="contenedor-pagina mb-8 mt-[88px] text-tinta">
-  <h1 class="m-0 mb-1 border-0 border-l-4 border-solid border-marca pl-3 text-3xl font-bold">{{ 'explorar.titulo' | translate }}</h1>
-  <p class="m-0 mb-5 pl-3 text-sm text-tinta-suave">{{ 'explorar.subtitulo' | translate }}</p>
-
-  <div class="relative z-[500] mb-4">
+  <!-- Título, bajada y buscador sobre una tarjeta clara: sobre el video de cielo, el texto no llegaba al contraste mínimo.
+       El z-[500] deja la lista de sugerencias del buscador por encima del mapa. -->
+  <header class="panel relative z-[500] mb-4 px-5 py-4 sm:px-6 sm:py-5">
+    <h1 class="m-0 mb-1 border-0 border-l-4 border-solid border-marca pl-3 text-3xl font-bold">{{ 'explorar.titulo' | translate }}</h1>
+    <p class="m-0 mb-4 pl-3 text-sm text-tinta-suave">{{ 'explorar.subtitulo' | translate }}</p>
     <app-buscador-ciudades [paises]="paises"></app-buscador-ciudades>
-  </div>
+  </header>
 
   <div class="mb-4 flex flex-wrap gap-2" role="group" [attr.aria-label]="'explorar.filtroContinente' | translate">
     <button type="button" (click)="filtrar('todos')" [attr.aria-pressed]="continenteSeleccionado === 'todos'"
@@ -19,8 +20,8 @@
     </button>
   </div>
 
-  <p *ngIf="error" class="m-0 mb-3 text-sm text-peligro" role="alert">{{ error | translate }}</p>
-  <p *ngIf="cargando" class="m-0 py-6 text-center text-sm text-tinta-suave">{{ 'explorar.cargando' | translate }}</p>
+  <p *ngIf="error" class="aviso-error mb-3" role="alert">{{ error | translate }}</p>
+  <p *ngIf="cargando" class="estado" role="status">{{ 'explorar.cargando' | translate }}</p>
 
   <div *ngIf="!cargando && paises.length" class="flex flex-col gap-4 lg:flex-row lg:items-stretch">
     <!-- Mapa -->

@@ -1,6 +1,7 @@
   <main class="mx-auto mb-10 mt-24 w-[92%] max-w-[1000px] text-tinta sm:mb-12 sm:mt-28" [attr.aria-label]="'ciudad.detalle' | translate">
+    <!-- Migas de pan sobre una franja clara: sobre el video de cielo no llegaban al contraste mínimo. -->
     <nav class="mb-6" [attr.aria-label]="'comun.migasDePan' | translate">
-      <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-xs leading-relaxed text-tinta-suave sm:text-sm">
+      <ol class="m-0 flex w-fit max-w-full list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-fondo/90 px-3 py-1 text-xs leading-relaxed text-tinta-suave shadow-sm sm:text-sm">
         <li><a routerLink="/" class="rounded font-medium text-marca-texto underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'comun.inicio' | translate }}</a></li>
         <li aria-hidden="true">›</li>
         <li><a routerLink="/paises" class="rounded font-medium text-marca-texto underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-foco">{{ 'comun.paises' | translate }}</a></li>

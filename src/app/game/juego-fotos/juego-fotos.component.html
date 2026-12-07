@@ -32,7 +32,7 @@
             class="h-full min-h-14 w-full cursor-pointer break-words rounded-xl border border-solid border-superficie-borde bg-superficie px-5 py-3 text-base font-semibold leading-snug text-marca-texto transition-colors hover:bg-superficie-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marca-foco disabled:cursor-not-allowed motion-reduce:transition-none"
             [ngClass]="claseOpcion(opcion)"
             [disabled]="resuelta || elegidas.has(opcion)" (click)="elegir(opcion)">
-            {{ opcion.ciudad | dato:'nombre' }}<span class="block text-sm font-medium opacity-80">{{ opcion.pais | dato:'nombre' }}</span>
+            {{ opcion.ciudad | dato:'nombre' }}<span class="block text-sm font-medium">{{ opcion.pais | dato:'nombre' }}</span>
           </button>
         </li>
       }

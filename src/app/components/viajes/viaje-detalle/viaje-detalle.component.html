@@ -41,7 +41,7 @@
     <div class="flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'viajes.dias' | translate">
       @for (d of viaje.dias; track $index) {
         <button type="button" class="btn" [ngClass]="$index === diaElegido ? 'btn-primario' : 'btn-secundario'" [attr.aria-pressed]="$index === diaElegido" (click)="elegirDia($index)">
-          {{ 'viajes.dia' | translate: { n: $index + 1 } }}<span class="text-xs font-semibold opacity-80">({{ d.atracciones.length }})</span>
+          {{ 'viajes.dia' | translate: { n: $index + 1 } }}<span class="text-xs font-semibold">({{ d.atracciones.length }})</span>
         </button>
       }
       <button type="button" class="btn btn-secundario" (click)="agregarDia()" [disabled]="viaje.dias.length >= maxDias">
@@ -76,24 +76,28 @@
                 @if (p.desdeAnterior !== null) {
                   <p class="m-0 mb-1 pl-12 text-xs font-medium text-tinta-suave"><span aria-hidden="true">↓ </span>{{ 'viajes.desdeAnterior' | translate: { distancia: formatoDistancia(p.desdeAnterior) } }}</p>
                 }
-                <div class="flex items-center gap-3 rounded-xl border border-solid border-superficie-linea bg-superficie p-2.5">
-                  <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-sm font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
-                  <div class="min-w-0 flex-1">
-                    @if (p.datos) {
-                      <p class="m-0 truncate font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.datos.atraccion | dato:'nombre' }}</p>
-                      <p class="m-0 truncate text-xs text-tinta-suave">
-                        {{ p.datos.ciudad | dato:'nombre' }}, {{ p.datos.pais | dato:'nombre' }}
-                        @if (!p.datos.punto) { · {{ 'viajes.sinUbicacion' | translate }} }
-                      </p>
-                    } @else {
-                      <p class="m-0 truncate font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.ref.nombre }}</p>
-                      <p class="m-0 text-xs text-peligro">{{ 'viajes.yaNoEsta' | translate }}</p>
-                    }
-                  </div>
-                  <div class="flex shrink-0 gap-1">
-                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, -1)" [disabled]="primero" [attr.aria-label]="'viajes.subir' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_upward</i></button>
-                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, 1)" [disabled]="ultimo" [attr.aria-label]="'viajes.bajar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_downward</i></button>
-                    <button type="button" class="btn-icono border-superficie-borde bg-fondo text-peligro hover:border-peligro hover:bg-peligro-fondo" (click)="quitar(i)" [attr.aria-label]="'viajes.quitar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">close</i></button>
+                <!-- El nombre se lee entero (pasa a otra línea en vez de cortarse con "…"). Si la fila no alcanza para
+                     el nombre (9rem) y los tres botones, los botones bajan a una segunda línea. -->
+                <div class="flex items-start gap-3 rounded-xl border border-solid border-superficie-linea bg-superficie p-2.5">
+                  <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-sm font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
+                  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+                    <div class="min-w-0 flex-[1_1_9rem]">
+                      @if (p.datos) {
+                        <p class="m-0 break-words font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.datos.atraccion | dato:'nombre' }}</p>
+                        <p class="m-0 break-words text-xs text-tinta-suave">
+                          {{ p.datos.ciudad | dato:'nombre' }}, {{ p.datos.pais | dato:'nombre' }}
+                          @if (!p.datos.punto) { · {{ 'viajes.sinUbicacion' | translate }} }
+                        </p>
+                      } @else {
+                        <p class="m-0 break-words font-semibold"><span class="sr-only">{{ i + 1 }}. </span>{{ p.ref.nombre }}</p>
+                        <p class="m-0 text-xs text-peligro">{{ 'viajes.yaNoEsta' | translate }}</p>
+                      }
+                    </div>
+                    <div class="ml-auto flex shrink-0 gap-1">
+                      <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, -1)" [disabled]="primero" [attr.aria-label]="'viajes.subir' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_upward</i></button>
+                      <button type="button" class="btn-icono border-superficie-borde bg-fondo text-marca-texto hover:bg-superficie-clara disabled:cursor-not-allowed disabled:opacity-40" (click)="mover(i, 1)" [disabled]="ultimo" [attr.aria-label]="'viajes.bajar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">arrow_downward</i></button>
+                      <button type="button" class="btn-icono border-superficie-borde bg-fondo text-peligro hover:border-peligro hover:bg-peligro-fondo" (click)="quitar(i)" [attr.aria-label]="'viajes.quitar' | translate: { nombre: nombreParada(p) }"><i class="material-icons text-xl" aria-hidden="true">close</i></button>
+                    </div>
                   </div>
                 </div>
               </li>
@@ -112,8 +116,8 @@
             @for (r of resultados; track r.pais.id + r.ciudad.nombre + r.atraccion.nombre) {
               <li class="flex items-center justify-between gap-3 rounded-xl border border-solid border-superficie-linea bg-fondo px-3 py-2">
                 <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold">{{ r.atraccion | dato:'nombre' }}</span>
-                  <span class="block truncate text-xs text-tinta-suave">
+                  <span class="block break-words text-sm font-semibold">{{ r.atraccion | dato:'nombre' }}</span>
+                  <span class="block break-words text-xs text-tinta-suave">
                     {{ r.ciudad | dato:'nombre' }}, {{ r.pais | dato:'nombre' }}
                     @if (distanciaDesdeUltima(r); as distancia) { · {{ 'viajes.aDistancia' | translate: { distancia: formatoDistancia(distancia) } }} }
                   </span>
