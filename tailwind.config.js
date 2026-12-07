@@ -34,7 +34,9 @@ module.exports = {
         acento: {
           DEFAULT: 'rgb(var(--acento) / <alpha-value>)',
           medio: 'rgb(var(--acento-medio) / <alpha-value>)',
-          claro: 'rgb(var(--acento-claro) / <alpha-value>)'
+          claro: 'rgb(var(--acento-claro) / <alpha-value>)',
+          // Para fondos con letra blanca encima (el botón "¡Empecemos!" del inicio)
+          oscuro: 'rgb(var(--acento-oscuro) / <alpha-value>)'
         },
         // Fondos y bordes claros de paneles, tarjetas y campos
         superficie: {

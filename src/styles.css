@@ -17,7 +17,8 @@
     --tinta-suave: 65 98 119; /* #416277 */
     --tinta-tenue: 82 113 131; /* #527183 */
     --tinta-placeholder: 100 126 141; /* #647e8d */
-    --marca: 22 133 168; /* #1685a8 */
+    /* Un 5 % más oscuro que el original (#1685a8): con letra blanca contrasta 4,6:1 (el mínimo es 4,5:1; antes daba 4,2:1). */
+    --marca: 21 126 160; /* #157ea0 */
     --marca-oscuro: 18 107 155; /* #126b9b */
     --marca-profundo: 13 87 126; /* #0d577e */
     --marca-foco: 8 125 155; /* #087d9b */
@@ -26,6 +27,7 @@
     --acento: 20 184 179; /* #14b8b3 */
     --acento-medio: 20 158 174; /* #149eae */
     --acento-claro: 94 234 212; /* #5eead4 */
+    --acento-oscuro: 16 126 139; /* #107e8b: turquesa que sí admite letra blanca encima (4,8:1) */
     --superficie: 240 250 251; /* #f0fafb */
     --superficie-clara: 231 246 248; /* #e7f6f8 */
     --superficie-turquesa: 217 242 245; /* #d9f2f5 */
