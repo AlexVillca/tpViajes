@@ -54,7 +54,7 @@ class BaseEnMemoria {
 
   /** Deja todas las tablas vacías. Las fechas arrancan el 1/1/2026 y avanzan un segundo por fila. */
   vaciar() {
-    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [], limites: [], mensajes_contacto: [], sesiones: [] };
+    this.tablas = { usuarios: [], paises: [], comentarios: [], valoraciones: [], reportes: [], admin_registro: [], limites: [], mensajes_contacto: [], sesiones: [], viajes: [] };
     this.consultas = [];
     this.reloj = new Date(2026, 0, 1).getTime();
     this.fallas = [];
@@ -227,6 +227,10 @@ class BaseEnMemoria {
           .sort((a, b) => b.mejor_puntaje - a.mejor_puntaje || a.username.localeCompare(b.username))
           .slice(0, limite).map(u => ({ username: u.username, mejor_puntaje: u.mejor_puntaje })))],
       [/^SELECT listas_favs FROM usuarios$/, () => filas(t.usuarios.map(u => ({ listas_favs: u.listas_favs })))],
+      // Si una ciudad se usa (el panel no deja quitarla): comentarios, valoraciones y viajes.
+      [/^SELECT 1 FROM (comentarios|valoraciones) WHERE pais_id = \? AND ciudad = \? LIMIT 1$/, ([paisId, ciudad], [, tabla]) =>
+        [t[tabla].filter(f => iguales(f.pais_id, paisId) && iguales(f.ciudad, ciudad)).slice(0, 1).map(() => ({ 1: 1 }))]],
+      [/^SELECT dias FROM viajes$/, () => filas(t.viajes.map(v => ({ dias: v.dias })))],
       [/^SELECT u\.id, u\.username, u\.rol, u\.mejor_puntaje, u\.created_at, \(SELECT COUNT\(\*\) FROM comentarios c WHERE c\.usuario_id = u\.id\) AS comentarios, \(SELECT COUNT\(\*\) FROM valoraciones v WHERE v\.usuario_id = u\.id\) AS valoraciones, \(SELECT MAX\(l\.vence\) FROM limites l WHERE l\.cuenta_id = u\.id AND l\.cantidad >= l\.tope AND l\.vence > \?\) AS frenada_hasta FROM usuarios u( WHERE u\.username LIKE \?)? ORDER BY frenada_hasta IS NULL, u\.created_at DESC, u\.id DESC LIMIT \? OFFSET \?$/,
         (params, [, conBusqueda]) => {
           const [ahora, ...resto] = params;

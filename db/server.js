@@ -1374,6 +1374,27 @@ function validarCiudades(ciudades, anteriores) {
   return null;
 }
 
+/**
+ * Por qué no se puede quitar una ciudad del catálogo, o null si nadie la usa. Los comentarios, las valoraciones,
+ * las listas de favoritos y los viajes la encuentran por el país y el nombre: si se quitara, quedarían sueltos.
+ */
+async function usoDeCiudad(pais, nombre) {
+  const [comentarios] = await pool.query('SELECT 1 FROM comentarios WHERE pais_id = ? AND ciudad = ? LIMIT 1', [pais.id, nombre]);
+  if (comentarios.length) return 'tiene comentarios';
+  const [valoraciones] = await pool.query('SELECT 1 FROM valoraciones WHERE pais_id = ? AND ciudad = ? LIMIT 1', [pais.id, nombre]);
+  if (valoraciones.length) return 'tiene valoraciones';
+  // Las listas y los días de los viajes se guardan como JSON: se revisan acá.
+  const [usuarios] = await pool.query('SELECT listas_favs FROM usuarios');
+  const mismoPais = (codigo) => String(codigo || '').toUpperCase() === String(pais.codigo || '').toUpperCase();
+  const enFavoritos = usuarios.some(u => (parseJson(u.listas_favs, []) || []).some(lista =>
+    (lista?.listaCiudades || []).some(c => mismoPais(c?.codigoPais) && c?.nombre === nombre)));
+  if (enFavoritos) return 'está en listas de favoritos';
+  const [viajes] = await pool.query('SELECT dias FROM viajes');
+  const enViajes = viajes.some(v => (parseJson(v.dias, []) || []).some(dia =>
+    (dia?.atracciones || []).some(a => a?.paisId === pais.id && a?.ciudad === nombre)));
+  return enViajes ? 'está en viajes' : null;
+}
+
 // Números generales para la portada del panel.
 app.get('/admin/resumen', requiereAdmin, h(async (req, res) => {
   const contar = async (sql) => Number((await pool.query(sql))[0][0].n);
@@ -1421,17 +1442,20 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
     cambios.visa = body.visa === null ? null : JSON.stringify(body.visa);
   }
   let ciudadesNuevas = [];
+  let ciudadesQuitadas = [];
   if (body.ciudades !== undefined) {
     const ciudadesGuardadas = parseJson(pais.ciudades, []) || [];
     const error = validarCiudades(body.ciudades, ciudadesGuardadas);
     if (error) return res.status(400).json({ error });
     const anteriores = new Set(ciudadesGuardadas.map(c => c.nombre));
     const enviadas = new Set(body.ciudades.map(c => c.nombre));
-    // Una ciudad no se puede quitar (ni renombrar): sus comentarios, valoraciones y favoritos la
-    // encuentran por el nombre, y quedarían sueltos.
-    const faltante = [...anteriores].find(nombre => !enviadas.has(nombre));
-    if (faltante) {
-      return res.status(400).json({ error: `La ciudad "${faltante}" no se puede quitar: sus comentarios, valoraciones y favoritos están enlazados por el nombre.` });
+    // Una ciudad se puede quitar solo si nadie la usa (por ejemplo, una que se agregó por error).
+    ciudadesQuitadas = [...anteriores].filter(nombre => !enviadas.has(nombre));
+    for (const nombre of ciudadesQuitadas) {
+      const uso = await usoDeCiudad(pais, nombre);
+      if (uso) {
+        return res.status(400).json({ error: `La ciudad "${nombre}" no se puede quitar porque ${uso}: esos datos la encuentran por el nombre.` });
+      }
     }
     cambios.ciudades = JSON.stringify(body.ciudades);
     ciudadesNuevas = body.ciudades.map(c => c.nombre).filter(nombre => !anteriores.has(nombre));
@@ -1443,9 +1467,12 @@ app.patch('/admin/paises/:id', requiereAdmin, h(async (req, res) => {
   // En el registro se guardan los campos que cambiaron (las ciudades, solo cuántas quedaron).
   const detalle = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, k === 'ciudades' ? `${v.length} ciudades` : v]));
   await registrarAccion(req, body.visible !== undefined && Object.keys(body).length === 1 ? (body.visible ? 'mostrar_pais' : 'ocultar_pais') : 'editar_pais', pais.nombre, detalle);
-  // Cada ciudad agregada queda además como una acción propia, para encontrarla fácil en el registro.
+  // Cada ciudad agregada o quitada queda además como una acción propia, para encontrarla fácil en el registro.
   for (const nombre of ciudadesNuevas) {
     await registrarAccion(req, 'agregar_ciudad', `${nombre} (${pais.nombre})`);
+  }
+  for (const nombre of ciudadesQuitadas) {
+    await registrarAccion(req, 'quitar_ciudad', `${nombre} (${pais.nombre})`);
   }
 
   const [actualizado] = await pool.query('SELECT * FROM paises WHERE id = ?', [req.params.id]);

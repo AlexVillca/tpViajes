@@ -184,12 +184,32 @@ describe('catálogo (GET y PATCH /admin/paises)', () => {
     assert.equal(base.tablas.admin_registro.length, 0, 'lo rechazado no queda en el registro');
   });
 
-  test('no deja quitar una ciudad que ya estaba: sus comentarios y favoritos la buscan por el nombre', async () => {
+  test('deja quitar una ciudad que nadie usa y la anota en el registro como "quitar_ciudad"', async () => {
     base.tablas.paises.find(p => p.id === 'it').ciudades = JSON.stringify([roma, { nombre: 'Milán' }]);
     const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [roma] } });
-    assert.equal(r.status, 400);
-    assert.equal(r.cuerpo.error, 'La ciudad "Milán" no se puede quitar: sus comentarios, valoraciones y favoritos están enlazados por el nombre.');
-    assert.equal(JSON.parse(base.tablas.paises.find(p => p.id === 'it').ciudades).length, 2, 'no se guardó nada');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.cuerpo.ciudades.map(c => c.nombre), ['Roma']);
+    const acciones = base.tablas.admin_registro.map(a => [a.accion, a.objetivo]);
+    assert.deepEqual(acciones, [['editar_pais', 'Italia'], ['quitar_ciudad', 'Milán (Italia)']]);
+  });
+
+  test('no deja quitar una ciudad que se usa: comentarios, valoraciones, favoritos y viajes la buscan por el nombre', async () => {
+    const usos = [
+      ['tiene comentarios', () => base.agregarComentario({ paisId: 'it', ciudad: 'Milán', usuario: ana, mensaje: 'Linda.' })],
+      ['tiene valoraciones', () => base.agregarValoracion({ paisId: 'it', ciudad: 'Milán', usuario: ana, puntaje: 4 })],
+      ['está en listas de favoritos', () => { ana.listas_favs = JSON.stringify([{ idLista: 1, nombreLista: 'Italia', listaCiudades: [{ codigoPais: 'IT', nombre: 'Milán' }] }]); }],
+      ['está en viajes', () => base.tablas.viajes.push({ id: 'v1', usuario_id: ana.id, nombre: 'Italia', dias: JSON.stringify([{ atracciones: [{ paisId: 'it', ciudad: 'Milán', nombre: 'Duomo' }] }]) })]
+    ];
+    base.tablas.paises.find(p => p.id === 'it').ciudades = JSON.stringify([roma, { nombre: 'Milán' }]);
+    for (const [motivo, usar] of usos) {
+      Object.assign(base.tablas, { comentarios: [], valoraciones: [], viajes: [] });
+      ana.listas_favs = '[]';
+      usar();
+      const r = await pedir('PATCH', '/admin/paises/it', { token: tokenAdmin(), cuerpo: { ciudades: [roma] } });
+      assert.equal(r.status, 400, motivo);
+      assert.equal(r.cuerpo.error, `La ciudad "Milán" no se puede quitar porque ${motivo}: esos datos la encuentran por el nombre.`);
+      assert.equal(JSON.parse(base.tablas.paises.find(p => p.id === 'it').ciudades).length, 2, 'no se guardó nada');
+    }
     assert.equal(base.tablas.admin_registro.length, 0);
   });
 

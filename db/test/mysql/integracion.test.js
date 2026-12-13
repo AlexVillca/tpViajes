@@ -279,9 +279,28 @@ if (!config.database || !estructura) {
         'las dos acciones del mismo guardado salen en el orden en que pasaron');
     });
 
-    test('no deja quitar una ciudad; una atracción nueva tiene que venir completa y una que ya existía puede quedar sin coordenadas', async () => {
+    test('una ciudad con comentarios o en un viaje no se puede quitar; una que nadie usa sí, y queda en el registro', async () => {
       const token = tokenDe(admin);
-      assert.equal((await pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [ciudades[0]] } })).status, 400);
+      const ana = (await registrar('anabel')).cuerpo;
+      const quitarRosario = () => pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [ciudades[0]] } });
+      const error = (motivo) => `La ciudad "Rosario" no se puede quitar porque ${motivo}: esos datos la encuentran por el nombre.`;
+      assert.equal((await pedir('POST', '/comentarios', { token: tokenDe(ana), cuerpo: { mensaje: 'Muy linda.', ciudad: 'Rosario', paisId: 'ar' } })).status, 201);
+      assert.equal((await quitarRosario()).cuerpo.error, error('tiene comentarios'));
+      await db.query('DELETE FROM comentarios');
+      // Los días del viaje son una columna JSON: mysql2 la devuelve ya leída.
+      await db.query('INSERT INTO viajes (id, usuario_id, nombre, dias) VALUES (?, ?, ?, ?)',
+        ['v1', ana.id, 'Litoral', JSON.stringify([{ atracciones: [{ paisId: 'ar', ciudad: 'Rosario', nombre: 'Monumento a la Bandera' }] }])]);
+      assert.equal((await quitarRosario()).cuerpo.error, error('está en viajes'));
+      await db.query('DELETE FROM viajes');
+      const r = await quitarRosario();
+      assert.equal(r.status, 200);
+      assert.deepEqual(r.cuerpo.ciudades.map(c => c.nombre), ['Córdoba']);
+      const registro = (await pedir('GET', '/admin/registro', { token })).cuerpo;
+      assert.deepEqual(registro.map(a => [a.accion, a.objetivo]), [['quitar_ciudad', 'Rosario (Argentina)'], ['editar_pais', 'Argentina']]);
+    });
+
+    test('una atracción nueva tiene que venir completa y una que ya existía puede quedar sin coordenadas', async () => {
+      const token = tokenDe(admin);
       const cabildo = { nombre: 'Cabildo', tipo: 'Edificio histórico', descripcion: 'El cabildo de la ciudad.', imagen: 'https://ejemplo.com/cabildo.jpg', ubicacion: { direccion: 'Centro', latitud: -31.4167, longitud: -64.1833 } };
       const sinCoordenadas = { ...cabildo, ubicacion: { direccion: 'Centro', latitud: null, longitud: null } };
       const guardar = (atraccion) => pedir('PATCH', '/admin/paises/ar', { token, cuerpo: { ciudades: [{ ...ciudades[0], atracciones: [atraccion] }, ciudades[1]] } });
