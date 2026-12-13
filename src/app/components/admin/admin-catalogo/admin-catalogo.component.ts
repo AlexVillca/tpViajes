@@ -52,7 +52,7 @@ const LARGOS: Record<string, number> = { nombre: 160, tipo: 300, horario: 300, d
  * Se edita un borrador; "Guardar" manda el país completo y "Descartar" vuelve a lo guardado.
  * Cada texto se carga a mano en español y en inglés (si el inglés queda vacío, la app muestra el español).
  * El nombre de una ciudad ya guardada no se edita porque comentarios, valoraciones y favoritos se enlazan
- * por él; el de una ciudad recién agregada sí, hasta que se guarda.
+ * por él; el de una ciudad recién agregada sí, hasta que se guarda. Una ciudad se puede quitar mientras nadie la use.
  */
 @Component({
   selector: 'app-admin-catalogo',
@@ -111,6 +111,8 @@ export class AdminCatalogoComponent implements OnInit {
   /** La imagen rota que se quería abrir cuando apareció la confirmación de cambio de país. */
   rotaPendiente: ImagenRota | null = null;
   atraccionABorrar: number | null = null;
+  /** Ciudad que se quiere quitar (pide confirmación). */
+  ciudadABorrar: Ciudad | null = null;
   /** Pasa a true cuando se intenta guardar con datos obligatorios sin completar: recién ahí se marcan en rojo. */
   intentoGuardar = false;
 
@@ -398,6 +400,22 @@ export class AdminCatalogoComponent implements OnInit {
     this.atraccionABorrar = null;
     // Las posiciones se corrieron: se pliega todo para no dejar abierta otra atracción por error.
     this.atraccionAbierta = null;
+  }
+
+  /**
+   * Quita la ciudad del borrador; se borra al guardar. La API solo lo acepta si nadie la usa: comentarios,
+   * valoraciones, favoritos y viajes la encuentran por el nombre. Si la usan, avisa y con "Descartar" vuelve.
+   */
+  quitarCiudad(): void {
+    const ciudad = this.ciudadABorrar;
+    this.ciudadABorrar = null;
+    if (!this.borrador?.ciudades || !ciudad) return;
+    this.borrador.ciudades = this.borrador.ciudades.filter(c => c !== ciudad);
+    // Queda elegida la ciudad que pasó a ocupar su lugar (o la última), con todo plegado.
+    this._ciudadIndice = Math.max(0, Math.min(this._ciudadIndice, this.borrador.ciudades.length - 1));
+    this.atraccionAbierta = null;
+    const elegida = this.borrador.ciudades[this._ciudadIndice];
+    this.pestana = elegida && this.esNueva(elegida) ? 'ciudad' : 'atracciones';
   }
 
   /**

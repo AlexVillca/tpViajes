@@ -93,7 +93,9 @@ export class MiMapaComponent implements OnInit, OnDestroy {
         }
         this.paises = [...this.porCodigo.values()];
         this.ordenarLista();
-        marcados.forEach(m => this.estados.set(m.codigo, m.estado));
+        // Solo cuentan los países que están en el catálogo. Si un administrador oculta un país, la marca queda
+        // guardada (vuelve si lo muestra otra vez), pero mientras tanto no suma en los contadores.
+        marcados.filter(m => this.porCodigo.has(m.codigo)).forEach(m => this.estados.set(m.codigo, m.estado));
         this.cargando = false;
         // El contenedor del mapa aparece cuando termina de cargar: se arma en el próximo ciclo (y no se arma si
         // la persona ya se fue de la página).

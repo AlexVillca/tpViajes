@@ -115,6 +115,9 @@
             }
             <button type="button" class="btn btn-secundario disabled:cursor-not-allowed disabled:opacity-50" (click)="agregarCiudad()" [disabled]="!puedeAgregarCiudad"
               [attr.title]="puedeAgregarCiudad ? null : ('admin.catalogo.guardaCiudadPrimero' | translate)">{{ 'admin.catalogo.agregarCiudad' | translate }}</button>
+            @if (ciudad; as c) {
+              <button type="button" class="btn btn-secundario text-peligro" (click)="ciudadABorrar = c">{{ 'admin.catalogo.quitarCiudad' | translate }}</button>
+            }
           </div>
 
           @if (ciudad; as c) {
@@ -313,5 +316,9 @@
   @if (atraccionABorrar !== null) {
     <app-pop-up-confirmar [texto]="'admin.catalogo.confirmarQuitar'" [parametros]="{ nombre: ciudad?.atracciones?.[atraccionABorrar]?.nombre }"
       (confirmar)="borrarAtraccion()" (cancelar)="atraccionABorrar = null"></app-pop-up-confirmar>
+  }
+  @if (ciudadABorrar; as c) {
+    <app-pop-up-confirmar [texto]="'admin.catalogo.confirmarQuitarCiudad'" [parametros]="{ nombre: c.nombre || ('admin.catalogo.sinNombre' | translate) }"
+      (confirmar)="quitarCiudad()" (cancelar)="ciudadABorrar = null"></app-pop-up-confirmar>
   }
 }
