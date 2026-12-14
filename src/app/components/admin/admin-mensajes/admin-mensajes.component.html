@@ -21,7 +21,7 @@
         <div class="min-w-0">
           <p class="m-0 text-xs text-tinta-suave">
             <strong class="font-semibold text-tinta">{{ m.nombre }}</strong>
-            · <a class="enlace break-all" [href]="'mailto:' + m.email" [attr.aria-label]="'admin.mensajes.responderA' | translate: { nombre: m.nombre }">{{ m.email }}</a>
+            · <a class="enlace break-all" [href]="linkResponder(m.email)" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'admin.mensajes.responderA' | translate: { nombre: m.nombre }">{{ m.email }}</a>
             · {{ m.fecha | fecha }}
           </p>
           <p class="m-0 mt-1 whitespace-pre-line break-words text-sm text-tinta">{{ m.mensaje }}</p>

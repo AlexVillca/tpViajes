@@ -750,10 +750,10 @@ export const es = {
       desbloqueado: 'Cuenta desbloqueada: ya puede volver a entrar.'
     },
     mensajes: {
-      ayuda: 'Mensajes que llegan desde la página de Contacto. Para responder, tocá el email de cada persona.',
+      ayuda: 'Mensajes que llegan desde la página de Contacto. Para responder, tocá el email de cada persona: se abre Gmail en otra pestaña, con el destinatario puesto.',
       vacio: 'No hay mensajes.',
       cantidad: 'Mensajes: {{n}}',
-      responderA: 'Responder a {{nombre}} por email',
+      responderA: 'Responder a {{nombre}} con Gmail (se abre en otra pestaña)',
       borrar: 'Borrar',
       borrarDe: 'Borrar el mensaje de {{nombre}}',
       confirmar: '¿Borrar el mensaje de {{nombre}}? No se puede recuperar.',

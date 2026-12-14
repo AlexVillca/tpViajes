@@ -32,7 +32,10 @@ describe('AdminMensajesComponent', () => {
     expect(items[0].textContent).toContain('Tomás');
     expect(items[0].textContent).toContain('Hola, soy Tomás.');
     const email: HTMLAnchorElement = items[0].querySelector('a')!;
-    expect(email.getAttribute('href')).toBe('mailto:tomás@mail.com');
+    // Responder abre la página de redactar de Gmail en otra pestaña (un "mailto:" sin programa de correo no hacía nada).
+    expect(email.getAttribute('href')).toBe('https://mail.google.com/mail/?view=cm&fs=1&to=tom%C3%A1s%40mail.com');
+    expect(email.getAttribute('target')).toBe('_blank');
+    expect(email.getAttribute('rel')).toContain('noopener');
     expect(fixture.nativeElement.textContent).toContain('Mensajes: 2');
   });
 

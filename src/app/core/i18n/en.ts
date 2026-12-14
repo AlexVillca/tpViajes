@@ -748,10 +748,10 @@ export const en: Diccionario = {
       desbloqueado: 'Account unlocked: it can sign in again.'
     },
     mensajes: {
-      ayuda: 'Messages sent from the Contact page. To reply, tap each person\'s email.',
+      ayuda: 'Messages sent from the Contact page. To reply, tap each person\'s email: Gmail opens in a new tab with the recipient filled in.',
       vacio: 'There are no messages.',
       cantidad: 'Messages: {{n}}',
-      responderA: 'Reply to {{nombre}} by email',
+      responderA: 'Reply to {{nombre}} with Gmail (opens in a new tab)',
       borrar: 'Delete',
       borrarDe: 'Delete the message from {{nombre}}',
       confirmar: 'Delete the message from {{nombre}}? It cannot be recovered.',

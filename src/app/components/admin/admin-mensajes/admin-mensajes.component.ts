@@ -9,7 +9,7 @@ import { PopUpConfirmarComponent } from '../../utils/pop-up-confirmar/pop-up-con
 
 /**
  * Mensajes que llegan desde la página de Contacto, los más nuevos primero y de a páginas. Para responder,
- * el email abre el programa de correo. Borrar un mensaje pide confirmación y no se puede deshacer.
+ * el email abre Gmail en otra pestaña. Borrar un mensaje pide confirmación y no se puede deshacer.
  */
 @Component({
   selector: 'app-admin-mensajes',
@@ -32,6 +32,14 @@ export class AdminMensajesComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+  }
+
+  /**
+   * Link para responder: la página de redactar de Gmail con el destinatario puesto. Un link "mailto:" depende de
+   * que la compu tenga un programa de correo asignado; sin eso, tocarlo no hacía nada.
+   */
+  linkResponder(email: string): string {
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`;
   }
 
   /** Pide la primera página o, con "mas", la siguiente. */
