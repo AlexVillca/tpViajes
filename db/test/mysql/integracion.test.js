@@ -37,10 +37,24 @@ if (!config.database || !estructura) {
   // El servidor se conecta a la base de prueba (las variables se fijan antes de cargarlo).
   Object.assign(process.env, { DB_HOST: config.host, DB_PORT: String(config.port), DB_USER: config.user, DB_PASSWORD: config.password, DB_NAME: config.database });
   const mysql = require('mysql2/promise');
-  const { levantar, apagar, pedir, tokenDe, cookieDe, pool, internas } = require('../ayudantes');
+  const jwt = require('jsonwebtoken');
+  const ayudantes = require('../ayudantes');
+  const { levantar, apagar, tokenDe, cookieDe, pool, internas } = ayudantes;
   const { asegurarEsquema } = require('../../esquema');
 
   let db;
+  /**
+   * El servidor acepta un token solo si su sesión sigue abierta en la tabla `sesiones`. tokenDe la anota en la
+   * base en memoria; acá, antes de cada pedido con token, se anota también en MySQL (las cookies salen de un
+   * login de verdad, que ya la guarda).
+   */
+  async function pedir(metodo, ruta, opciones = {}) {
+    const datos = opciones.token ? jwt.decode(opciones.token) : null;
+    if (datos?.jti && datos?.id) {
+      await db.query('INSERT IGNORE INTO sesiones (id, usuario_id, vence) VALUES (?, ?, ?)', [datos.jti, datos.id, new Date(datos.exp ? datos.exp * 1000 : Date.now() + 60 * 60 * 1000)]);
+    }
+    return ayudantes.pedir(metodo, ruta, opciones);
+  }
   const consultar = async (sql, params) => (await db.query(sql, params))[0];
   const registrar = (username, email = `${username}@mail.com`, password = 'clave-segura') =>
     pedir('POST', '/usuarios', { cuerpo: { username, email, password } });
@@ -496,7 +510,8 @@ if (!config.database || !estructura) {
     test('los textos con SQL se guardan y se buscan como texto, sin efectos en la base', async () => {
       await registrar('anabel');
       assert.equal((await pedir('POST', '/login', { cuerpo: { usuario: "' OR '1'='1", password: "' OR '1'='1" } })).status, 401);
-      assert.deepEqual((await pedir('GET', `/comentarios?ciudad=${encodeURIComponent("' OR '1'='1")}`)).cuerpo, []);
+      const inyeccion = encodeURIComponent("' OR '1'='1");
+      assert.deepEqual((await pedir('GET', `/comentarios?ciudad=${inyeccion}&paisId=${inyeccion}`)).cuerpo, []);
       const raro = await registrar("a' OR 1=1 #", 'raro@mail.com');
       assert.equal(raro.status, 201);
       assert.equal(raro.cuerpo.username, "a' OR 1=1 #", 'se guardó tal cual, como un nombre más');
