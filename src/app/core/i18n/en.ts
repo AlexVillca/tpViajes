@@ -725,7 +725,7 @@ export const en: Diccionario = {
       descartado: 'Reports dismissed: the comment stays published.'
     },
     usuarios: {
-      ayuda: 'Registered accounts, without sensitive data. Ten wrong passwords from the same connection lock that connection out for 15 minutes (and a hundred from anywhere lock the whole account); it can be unlocked earlier from here. The admin role is not changed from the panel: it is given with the db/hacer-admin.js script.',
+      ayuda: 'Registered accounts, without sensitive data. Ten wrong passwords from the same connection lock that connection out for 15 minutes (and a hundred from anywhere lock the whole account); it can be unlocked earlier from here.',
       filtrar: 'Search by username',
       cantidad: 'Accounts: {{n}}',
       frenados: 'locked: {{n}}',

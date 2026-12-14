@@ -727,7 +727,7 @@ export const es = {
       descartado: 'Reportes descartados: el comentario sigue publicado.'
     },
     usuarios: {
-      ayuda: 'Cuentas registradas, sin datos sensibles. Diez contraseñas incorrectas desde una misma conexión frenan los intentos de esa conexión durante 15 minutos (y cien desde cualquier lado frenan la cuenta entera); desde acá se puede desbloquear antes. El rol de administrador no se cambia desde el panel: se asigna con el script db/hacer-admin.js.',
+      ayuda: 'Cuentas registradas, sin datos sensibles. Diez contraseñas incorrectas desde una misma conexión frenan los intentos de esa conexión durante 15 minutos (y cien desde cualquier lado frenan la cuenta entera); desde acá se puede desbloquear antes.',
       filtrar: 'Buscar por nombre de usuario',
       cantidad: 'Cuentas: {{n}}',
       frenados: 'frenadas: {{n}}',
